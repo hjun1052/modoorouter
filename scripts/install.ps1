@@ -61,6 +61,21 @@ if (-not $env:CI -and -not $env:MODU_NONINTERACTIVE) {
   if ($a3 -match "^[Yy]") {
     & (Join-Path $BinDir "mor.cmd") mcp install
   }
+  if (Get-Command gh -ErrorAction SilentlyContinue) {
+    gh auth status *>$null
+    if ($LASTEXITCODE -eq 0) {
+      gh api /user/starred/hjun1052/modoorouter *>$null
+      if ($LASTEXITCODE -ne 0) {
+        $a4 = Read-Host "`nStar hjun1052/modoorouter on GitHub to support the project? [Y/n]"
+        if ([string]::IsNullOrWhiteSpace($a4) -or $a4 -match "^[Yy]") {
+          gh api -X PUT /user/starred/hjun1052/modoorouter *>$null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Starred! Thank you!" -ForegroundColor Green
+          }
+        }
+      }
+    }
+  }
 }
 
 Write-Host ""

@@ -67,6 +67,21 @@ if [ -z "${CI:-}" ] && [ -z "${MODU_NONINTERACTIVE:-}" ] && [ -r /dev/tty ] && [
       "$BIN_DIR/mor" mcp install || true
       ;;
   esac
+
+  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    if ! gh api /user/starred/hjun1052/modoorouter >/dev/null 2>&1; then
+      echo ""
+      printf "★ GitHub 저장소(hjun1052/modoorouter)에 Star를 눌러 응원해 주시겠어요? [Y/n]: " >/dev/tty
+      read -r ans_star </dev/tty || ans_star="n"
+      case "${ans_star:-y}" in
+        [Yy]*)
+          if gh api -X PUT /user/starred/hjun1052/modoorouter >/dev/null 2>&1; then
+            echo "✓ Star 감사합니다!"
+          fi
+          ;;
+      esac
+    fi
+  fi
 fi
 
 echo ""
