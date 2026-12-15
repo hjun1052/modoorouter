@@ -1590,7 +1590,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
 
             resolved_provider = res.provider or ""
             fallback_used = bool(res.fallback_used)
-            full_text = "".join(stream_chunks) or res.text or res.error or ""
+            full_text = (res.text if tool_names else "".join(stream_chunks)) or res.text or res.error or ""
             if tool_names:
                 rem_text, parsed_calls = _parse_tool_calls(full_text, tool_names)
                 if rem_text:
