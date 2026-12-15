@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>modu-ai-cli: Unified Korean AI CLI, OpenAI Gateway & MCP</title>
+  <meta name="description" content="Zero-dependency Python 3.9+ CLI, auto-fallback OpenAI-compatible gateway (Chat + free Korean TTS), parallel comparison, and MCP server unifying SKT A.ll, Daum EumCube, and Kakao Dr.TalkTalk." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta name="google-site-verification" content="XGrhtRwms4tTW7HyaE7XHIc2gG5BI-7yCKSFDv74REA" />
+  <meta name="theme-color" content="#F4F7FB" />
+
+  <link rel="canonical" href="https://hjun1052.github.io/modu-ai-cli/en/" />
+  <link rel="alternate" hreflang="ko" href="https://hjun1052.github.io/modu-ai-cli/" />
+  <link rel="alternate" hreflang="en" href="https://hjun1052.github.io/modu-ai-cli/en/" />
+  <link rel="alternate" hreflang="x-default" href="https://hjun1052.github.io/modu-ai-cli/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="modu-ai-cli" />
+  <meta property="og:title" content="modu-ai-cli: Unified Korean AI CLI, OpenAI Gateway & MCP" />
+  <meta property="og:description" content="Unify SKT A.ll, Daum EumCube, and Kakao Dr.TalkTalk in one zero-dependency CLI with auto-fallback, parallel comparison, free Korean TTS, and MCP." />
+  <meta property="og:url" content="https://hjun1052.github.io/modu-ai-cli/en/" />
+  <meta property="og:image" content="https://hjun1052.github.io/modu-ai-cli/assets/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="modu-ai-cli: Unified Korean AI CLI, OpenAI Gateway & MCP" />
+  <meta name="twitter:description" content="Auto-fallback Korean AI gateway, parallel comparison, free NC Varco TTS, and MCP server." />
+  <meta name="twitter:image" content="https://hjun1052.github.io/modu-ai-cli/assets/og-image.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "name": "modu-ai-cli",
+        "url": "https://hjun1052.github.io/modu-ai-cli/en/",
+        "inLanguage": "en-US"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "modu-ai-cli",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "macOS, Linux, Windows",
+        "softwareVersion": "0.1.0",
+        "programmingLanguage": "Python",
+        "license": "https://opensource.org/licenses/MIT",
+        "url": "https://hjun1052.github.io/modu-ai-cli/en/",
+        "codeRepository": "https://github.com/hjun1052/modu-ai-cli",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    /* Hallmark v2.0.0 | slate-indigo technical editorial | English counterpart */
+    /* Critique: cool light paper + electric cobalt accent, 4px grid, no pure #fff */
+    :root {
+      --paper: #F4F7FB;
+      --surface: #FDFEFF;
+      --surface-alt: #EAF0F8;
+      --ink: #111824;
+      --ink-soft: #3B4960;
+      --ink-muted: #5C6B80;
+      --line: #DCE3EE;
+      --accent: #2B50EC;
+      --accent-hover: #1E3EC9;
+      --term-bg: #111824;
+      --term-ink: #EEF2F9;
+      --term-muted: #94A3B8;
+      --term-accent: #60A5FA;
+      --term-ok: #34D399;
+      --focus-ring: #2B50EC;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --max-w: 1120px;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; overflow-x: clip; background: var(--paper); color: var(--ink); font-family: var(--font-sans); line-height: 1.65; -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; }
+    a:focus-visible, button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+    .wrap { width: 100%; max-width: var(--max-w); margin: 0 auto; padding: 0 24px; }
+
+    header.topbar { border-bottom: 1px solid var(--line); background: var(--paper); position: sticky; top: 0; z-index: 20; }
+    .topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
+    .brand { display: inline-flex; align-items: center; gap: 12px; font-weight: 700; font-size: 16px; }
+    .brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--accent); color: var(--surface); font-size: 15px; font-weight: 800; }
+    nav.nav { display: flex; align-items: center; gap: 20px; font-size: 14px; color: var(--ink-soft); }
+    nav.nav a:hover { color: var(--ink); }
+    .lang-link { padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: 13px; color: var(--ink); }
+
+    .hero { padding: 48px 0 44px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 32px; align-items: center; }
+    .hero h1 { margin: 0 0 16px; font-size: clamp(32px, 4.2vw, 48px); line-height: 1.15; letter-spacing: -0.025em; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+    .hero p.lead { margin: 0 0 24px; font-size: 17px; color: var(--ink-soft); max-width: 52ch; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn-primary { display: inline-flex; align-items: center; padding: 12px 20px; border-radius: var(--radius-sm); background: var(--accent); color: var(--surface); font-weight: 600; font-size: 15px; border: 1px solid var(--accent); transition: background-color 140ms ease; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:active, .btn-ghost:active { transform: translateY(1px); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-ghost { display: inline-flex; align-items: center; padding: 12px 20px; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-weight: 600; font-size: 15px; border: 1px solid var(--line); }
+
+    .terminal { background: var(--term-bg); color: var(--term-ink); border-radius: var(--radius); padding: 20px 24px; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; overflow-x: auto; border: 1px solid var(--ink); }
+    .terminal pre { margin: 0; font-family: inherit; white-space: pre; }
+    .t-prompt { color: var(--term-accent); }
+    .t-ok { color: var(--term-ok); }
+    .t-dim { color: var(--term-muted); }
+
+    section.band { padding: 48px 0; border-top: 1px solid var(--line); }
+    section.band h2 { margin: 0 0 12px; font-size: clamp(24px, 2.8vw, 32px); letter-spacing: -0.02em; text-wrap: balance; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+    .panel h3 { margin: 0 0 8px; font-size: 17px; }
+    .panel p { margin: 0; font-size: 14px; color: var(--ink-soft); }
+
+    .install-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    .code-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+    .code-head { margin-bottom: 12px; font-size: 14px; font-weight: 600; }
+    .code-box pre { margin: 0; font-family: var(--font-mono); font-size: 12.5px; overflow-x: auto; padding: 12px; border-radius: var(--radius-sm); background: var(--term-bg); color: var(--term-ink); }
+    code.mono { font-family: var(--font-mono); font-size: 12.5px; background: var(--surface-alt); padding: 2px 8px; border-radius: 4px; }
+
+    footer { border-top: 1px solid var(--line); padding: 36px 0 48px; font-size: 13px; color: var(--ink-muted); }
+    .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: center; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
+    @media (max-width: 860px) { .hero, .grid-3, .install-grid { grid-template-columns: 1fr; } nav.nav a.hide-sm { display: none; } }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <span>modu-ai-cli</span>
+      </a>
+      <nav class="nav" aria-label="Primary navigation">
+        <a class="hide-sm" href="#features">Features</a>
+        <a class="hide-sm" href="#install">Install</a>
+        <a href="https://github.com/hjun1052/modu-ai-cli" rel="noopener noreferrer">GitHub</a>
+        <a class="lang-link" href="../" hreflang="ko">한국어</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <h1>Three Korean AI platforms in one CLI</h1>
+        <p class="lead">Auto-fallback OpenAI gateway, parallel comparison, free Korean TTS, and MCP.</p>
+        <div class="actions">
+          <a class="btn-primary" href="#install">Quick install</a>
+          <a class="btn-ghost" href="https://github.com/hjun1052/modu-ai-cli" rel="noopener noreferrer">View on GitHub</a>
+        </div>
+      </div>
+      <div class="terminal" aria-label="CLI usage example">
+<pre><span class="t-prompt">$</span> modu compare "2026 KOSPI outlook"
+<span class="t-ok">=== ADOT (4.2s) ===</span>  SKT live search summary
+<span class="t-ok">=== EEUM (1.8s) ===</span>  Daum research digest
+
+<span class="t-prompt">$</span> modu serve --port 8790
+<span class="t-dim">Models: modu-auto, adot-all, eeumcube-quality, toktok, tts-1</span></pre>
+      </div>
+    </section>
+
+    <section class="band" id="features">
+      <h2>Unified capabilities</h2>
+      <div class="grid-3">
+        <div class="panel">
+          <h3>Auto-fallback routing</h3>
+          <p>Switch cleanly across <code class="mono">adot</code>, <code class="mono">eeum</code>, and <code class="mono">toktok</code> on rate limits or transient errors.</p>
+        </div>
+        <div class="panel">
+          <h3>Parallel comparison</h3>
+          <p>Run <code class="mono">modu compare</code> to query multiple Korean AI services concurrently with latency timings.</p>
+        </div>
+        <div class="panel">
+          <h3>Free Korean TTS and MCP</h3>
+          <p>Serve <code class="mono">/v1/audio/speech</code> MP3 synthesis and register 4 unified MCP tools via <code class="mono">modu mcp install</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="install">
+      <h2>Install in one command</h2>
+      <div class="install-grid">
+        <div class="code-box">
+          <div class="code-head">macOS / Linux</div>
+<pre>curl -fsSL https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.sh | bash</pre>
+        </div>
+        <div class="code-box">
+          <div class="code-head">Windows PowerShell</div>
+<pre>irm https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.ps1 | iex</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div>modu-ai-cli v0.1.0 (MIT License, unofficial educational project)</div>
+      <div class="footer-links">
+        <a href="https://github.com/hjun1052/modu-ai-cli" rel="noopener noreferrer">GitHub</a>
+        <a href="../llms.txt">llms.txt</a>
+        <a href="../sitemap.xml">sitemap.xml</a>
+        <a href="../" hreflang="ko">한국어</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

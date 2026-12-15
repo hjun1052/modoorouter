@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>modu-ai-cli (모두의 AI 통합 CLI): 에이닷올, 이음큐브, 톡톡박사 OpenAI 게이트웨이 및 MCP</title>
+  <meta name="description" content="외부 패키지 0개(Python 3.9+ 표준 라이브러리)로 한국 모두의 AI 3사(SKT 에이닷올, 다음 이음큐브, 카카오 톡톡박사)를 하나의 터미널 CLI, 자동 폴백 OpenAI 호환 서버, 동시 비교 도구, 무료 한국어 TTS, MCP 서버로 통합합니다." />
+  <meta name="keywords" content="모두의 AI, 모두의 AI CLI, modu-ai-cli, modu, 에이닷올, 이음큐브, 톡톡박사, SKT AI, 다음 AI, 카카오 AI, OpenAI 호환 게이트웨이, 자동 폴백, 무료 한국어 TTS, MCP 서버" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta name="google-site-verification" content="XGrhtRwms4tTW7HyaE7XHIc2gG5BI-7yCKSFDv74REA" />
+  <meta name="theme-color" content="#F4F7FB" />
+
+  <link rel="canonical" href="https://hjun1052.github.io/modu-ai-cli/" />
+  <link rel="alternate" hreflang="ko" href="https://hjun1052.github.io/modu-ai-cli/" />
+  <link rel="alternate" hreflang="en" href="https://hjun1052.github.io/modu-ai-cli/en/" />
+  <link rel="alternate" hreflang="x-default" href="https://hjun1052.github.io/modu-ai-cli/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:site_name" content="modu-ai-cli" />
+  <meta property="og:title" content="modu-ai-cli: 모두의 AI 3사 통합 CLI, OpenAI 게이트웨이 및 MCP" />
+  <meta property="og:description" content="SKT 에이닷올, 다음 이음큐브, 카카오 톡톡박사를 하나의 CLI와 로컬 OpenAI 호환 서버(자동 폴백, 3사 동시 비교, 무료 한국어 TTS, MCP)로 통합합니다." />
+  <meta property="og:url" content="https://hjun1052.github.io/modu-ai-cli/" />
+  <meta property="og:image" content="https://hjun1052.github.io/modu-ai-cli/assets/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="modu-ai-cli 한국 모두의 AI 3사 통합 CLI 및 OpenAI 게이트웨이" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="modu-ai-cli: 모두의 AI 3사 통합 CLI, OpenAI 게이트웨이 및 MCP" />
+  <meta name="twitter:description" content="에이닷올, 이음큐브, 톡톡박사를 자동 폴백과 동시 비교, 무료 한국어 TTS, MCP 서버로 연결합니다." />
+  <meta name="twitter:image" content="https://hjun1052.github.io/modu-ai-cli/assets/og-image.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "name": "modu-ai-cli",
+        "alternateName": ["모두의 AI 통합 CLI", "modu cli"],
+        "url": "https://hjun1052.github.io/modu-ai-cli/",
+        "inLanguage": "ko-KR"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "modu-ai-cli",
+        "alternateName": ["모두의 AI CLI", "modu"],
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "macOS, Linux, Windows",
+        "softwareVersion": "0.1.0",
+        "programmingLanguage": "Python",
+        "license": "https://opensource.org/licenses/MIT",
+        "url": "https://hjun1052.github.io/modu-ai-cli/",
+        "codeRepository": "https://github.com/hjun1052/modu-ai-cli",
+        "downloadUrl": "https://github.com/hjun1052/modu-ai-cli/releases/tag/v0.1.0",
+        "description": "외부 의존성 없이 Python 3.9+ 표준 라이브러리만으로 SKT 에이닷올, 다음 이음큐브, 카카오 톡톡박사를 통합하는 CLI, 자동 폴백 OpenAI 호환 서버, MCP 서버.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "KRW"
+        }
+      },
+      {
+        "@type": "HowTo",
+        "name": "modu-ai-cli 설치 및 사용 방법",
+        "description": "macOS, Linux, Windows에서 modu-ai-cli를 설치해 에이닷올, 이음큐브, 톡톡박사를 통합 실행하는 방법",
+        "step": [
+          {
+            "@type": "HowToStep",
+            "name": "원라인 스크립트로 설치",
+            "text": "macOS/Linux는 curl -fsSL https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.sh | bash, Windows PowerShell은 irm https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.ps1 | iex 명령으로 설치합니다."
+          },
+          {
+            "@type": "HowToStep",
+            "name": "자동 폴백 질문 및 3사 동시 비교",
+            "text": "modu 명령으로 자동 폴백 질문을 하거나 modu compare로 에이닷올, 이음큐브, 톡톡박사의 답변과 응답 속도를 동시에 비교합니다."
+          },
+          {
+            "@type": "HowToStep",
+            "name": "통합 OpenAI 게이트웨이 및 MCP 등록",
+            "text": "modu service install로 백그라운드 OpenAI 호환 서버(포트 8790)를 실행하거나 modu mcp install로 Claude Desktop과 Cursor에 MCP 툴을 등록합니다."
+          }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "자동 폴백(modu-auto)은 어떻게 동작하나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "기본 프로바이더 호출에서 429 트래픽 혼잡이나 일시적 오류가 발생하면 다음 사용 가능한 프로바이더(에이닷올, 이음큐브, 쿠키 등록 시 톡톡박사)로 자동 전환해 응답을 반환합니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "기존 adot-cli나 eeumcube-cli 로그인 쿠키를 재사용할 수 있나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "네. modu auth sync 명령 한 줄로 기존 단독 CLI 설정 디렉터리에 저장된 에이닷올과 이음큐브 쿠키를 그대로 가져올 수 있습니다."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    /* Hallmark v2.0.0 | slate-indigo technical editorial | zero external assets */
+    /* Critique: cool light paper + electric cobalt accent, 4px grid, no pure #fff */
+    :root {
+      --paper: #F4F7FB;
+      --surface: #FDFEFF;
+      --surface-alt: #EAF0F8;
+      --ink: #111824;
+      --ink-soft: #3B4960;
+      --ink-muted: #5C6B80;
+      --line: #DCE3EE;
+      --accent: #2B50EC;
+      --accent-hover: #1E3EC9;
+      --term-bg: #111824;
+      --term-ink: #EEF2F9;
+      --term-muted: #94A3B8;
+      --term-accent: #60A5FA;
+      --term-ok: #34D399;
+      --focus-ring: #2B50EC;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --max-w: 1120px;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow-x: clip;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+    .wrap { width: 100%; max-width: var(--max-w); margin: 0 auto; padding: 0 24px; }
+
+    header.topbar { border-bottom: 1px solid var(--line); background: var(--paper); position: sticky; top: 0; z-index: 20; }
+    .topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
+    .brand { display: inline-flex; align-items: center; gap: 12px; font-weight: 700; font-size: 16px; }
+    .brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--accent); color: var(--surface); font-size: 15px; font-weight: 800; }
+    nav.nav { display: flex; align-items: center; gap: 20px; font-size: 14px; color: var(--ink-soft); }
+    nav.nav a:hover { color: var(--ink); }
+    .lang-link { padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: 13px; color: var(--ink); }
+
+    .hero { padding: 48px 0 44px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 32px; align-items: center; }
+    .hero h1 { margin: 0 0 16px; font-size: clamp(32px, 4.2vw, 48px); line-height: 1.18; letter-spacing: -0.025em; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+    .hero p.lead { margin: 0 0 24px; font-size: 17px; color: var(--ink-soft); max-width: 52ch; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .btn-primary { display: inline-flex; align-items: center; justify-content: center; padding: 12px 20px; border-radius: var(--radius-sm); background: var(--accent); color: var(--surface); font-weight: 600; font-size: 15px; border: 1px solid var(--accent); transition: background-color 140ms ease; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:active, .btn-ghost:active, .copy-btn:active { transform: translateY(1px); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-ghost { display: inline-flex; align-items: center; justify-content: center; padding: 12px 20px; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-weight: 600; font-size: 15px; border: 1px solid var(--line); transition: border-color 140ms ease; }
+    .btn-ghost:hover { border-color: var(--ink-muted); }
+
+    .terminal { background: var(--term-bg); color: var(--term-ink); border-radius: var(--radius); padding: 20px 24px; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; overflow-x: auto; border: 1px solid var(--ink); }
+    .terminal pre { margin: 0; font-family: inherit; white-space: pre; }
+    .t-prompt { color: var(--term-accent); }
+    .t-ok { color: var(--term-ok); }
+    .t-dim { color: var(--term-muted); }
+
+    section.band { padding: 48px 0; border-top: 1px solid var(--line); }
+    section.band h2 { margin: 0 0 12px; font-size: clamp(24px, 2.8vw, 32px); letter-spacing: -0.02em; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+    section.band p.sub { margin: 0 0 28px; color: var(--ink-soft); font-size: 15px; max-width: 62ch; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+    .panel h3 { margin: 0 0 8px; font-size: 17px; }
+    .panel p { margin: 0; font-size: 14px; color: var(--ink-soft); }
+
+    .install-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    .code-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+    .code-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
+    .copy-btn { background: var(--surface-alt); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px 12px; font-size: 12px; font-family: var(--font-sans); color: var(--ink); cursor: pointer; }
+    .code-box pre { margin: 0; font-family: var(--font-mono); font-size: 12.5px; overflow-x: auto; padding: 12px; border-radius: var(--radius-sm); background: var(--term-bg); color: var(--term-ink); }
+
+    table.spec { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: 14px; }
+    table.spec th, table.spec td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    table.spec th { background: var(--surface-alt); font-weight: 600; }
+    table.spec tr:last-child td { border-bottom: 0; }
+    code.mono { font-family: var(--font-mono); font-size: 12.5px; background: var(--surface-alt); padding: 2px 8px; border-radius: 4px; }
+
+    .faq-list { display: grid; gap: 12px; }
+    details.faq { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; }
+    details.faq summary { font-weight: 600; font-size: 15px; cursor: pointer; }
+    details.faq p { margin: 12px 0 0; font-size: 14px; color: var(--ink-soft); }
+
+    footer { border-top: 1px solid var(--line); padding: 36px 0 48px; font-size: 13px; color: var(--ink-muted); }
+    .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: center; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
+    @media (max-width: 860px) { .hero, .grid-3, .install-grid { grid-template-columns: 1fr; } nav.nav a.hide-sm { display: none; } }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <span>modu-ai-cli</span>
+      </a>
+      <nav class="nav" aria-label="주요 메뉴">
+        <a class="hide-sm" href="#providers">3사 통합</a>
+        <a class="hide-sm" href="#install">설치</a>
+        <a class="hide-sm" href="#gateway">OpenAI 서버</a>
+        <a class="hide-sm" href="#faq">FAQ</a>
+        <a href="https://github.com/hjun1052/modu-ai-cli" rel="noopener noreferrer">GitHub</a>
+        <a class="lang-link" href="./en/" hreflang="en">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <h1>한국 모두의 AI 3사를 하나의 CLI와 게이트웨이로</h1>
+        <p class="lead">SKT 에이닷올, 다음 이음큐브, 카카오 톡톡박사를 자동 폴백, 3사 동시 비교, 무료 한국어 TTS, 로컬 OpenAI 호환 서버, MCP 서버로 통합합니다.</p>
+        <div class="actions">
+          <a class="btn-primary" href="#install">원라인 설치하기</a>
+          <a class="btn-ghost" href="https://github.com/hjun1052/modu-ai-cli" rel="noopener noreferrer">GitHub 저장소</a>
+        </div>
+      </div>
+      <div class="terminal" aria-label="실행 예시">
+<pre><span class="t-prompt">$</span> modu compare "2026년 코스피 전망"
+<span class="t-ok">=== ADOT (4.2s) ===</span>  실시간 웹검색 기반 요약
+<span class="t-ok">=== EEUM (1.8s) ===</span>  다음 자료 조사 기반 정리
+
+<span class="t-prompt">$</span> modu tts "모두의 AI 통합 CLI입니다." -o hi.mp3 --play
+<span class="t-ok">TTS 저장 완료: hi.mp3 (voice=mina)</span>
+
+<span class="t-prompt">$</span> modu serve --port 8790
+<span class="t-dim">Models: modu-auto, adot-all, eeumcube-quality, toktok, tts-1</span></pre>
+      </div>
+    </section>
+
+    <section class="band" id="providers">
+      <h2>3사 통합 아키텍처</h2>
+      <p class="sub">외부 패키지 0개(Python 3.9+ 표준 라이브러리)로 macOS, Linux, Windows 전체에서 동작합니다.</p>
+      <table class="spec">
+        <thead>
+          <tr><th>프로바이더</th><th>대상 서비스</th><th>인증 방식</th><th>핵심 기능</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code class="mono">adot</code></td>
+            <td>SKT 에이닷올 (all.adot.ai)</td>
+            <td>무로그인 (선택 쿠키)</td>
+            <td>빠른 실시간 한국어 웹검색, 범용 대화</td>
+          </tr>
+          <tr>
+            <td><code class="mono">eeum</code></td>
+            <td>다음 이음큐브 (eeumcube.daum.net)</td>
+            <td>무로그인 (선택 쿠키)</td>
+            <td>4단계 조사모드(speed, balanced, quality), 무료 NC 바르코 TTS, 실시간 트렌드</td>
+          </tr>
+          <tr>
+            <td><code class="mono">toktok</code></td>
+            <td>카카오 톡톡박사 (ai4all.kakao.com)</td>
+            <td>카카오 쿠키</td>
+            <td>ChatKit 대화, 예약 브리핑(<code class="mono">modu schedules</code>), 메모리</td>
+          </tr>
+          <tr>
+            <td><code class="mono">auto</code></td>
+            <td>자동 폴백 라우터</td>
+            <td>무로그인</td>
+            <td>429 혼잡이나 오류 시 <code class="mono">adot</code>, <code class="mono">eeum</code>, <code class="mono">toktok</code> 순 자동 전환</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="band" id="install">
+      <h2>10초 설치</h2>
+      <div class="install-grid">
+        <div class="code-box">
+          <div class="code-head">
+            <span>macOS / Linux</span>
+            <button class="copy-btn" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.sh | bash">복사</button>
+          </div>
+<pre>curl -fsSL https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.sh | bash</pre>
+        </div>
+        <div class="code-box">
+          <div class="code-head">
+            <span>Windows PowerShell</span>
+            <button class="copy-btn" type="button" data-copy="irm https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.ps1 | iex">복사</button>
+          </div>
+<pre>irm https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.ps1 | iex</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="gateway">
+      <h2>통합 OpenAI 게이트웨이 및 MCP</h2>
+      <p class="sub"><code class="mono">modu service install</code>로 상시 백그라운드 데몬을 등록하거나 <code class="mono">modu mcp install</code>로 AI 클라이언트에 한 번에 연결합니다.</p>
+      <div class="grid-3">
+        <div class="panel">
+          <h3>자동 폴백 OpenAI 서버</h3>
+          <p><code class="mono">http://127.0.0.1:8790/v1</code>에서 모델명만으로 3사를 자유롭게 전환하고 <code class="mono">modu-auto</code>로 무중단 폴백을 사용합니다.</p>
+        </div>
+        <div class="panel">
+          <h3>무료 한국어 /v1/audio/speech</h3>
+          <p>OpenAI TTS SDK 그대로 호출하면 NC 바르코 5개 한국어 화자로 MP3 음성을 즉시 스트리밍합니다.</p>
+        </div>
+        <div class="panel">
+          <h3>통합 MCP 4개 툴</h3>
+          <p><code class="mono">modu_chat</code>, <code class="mono">modu_compare</code>, <code class="mono">modu_trend</code>, <code class="mono">modu_tts</code>를 Claude Desktop, Cursor, Antigravity에 자동 등록합니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="faq">
+      <h2>자주 묻는 질문</h2>
+      <div class="faq-list">
+        <details class="faq" open>
+          <summary>기존 adot-cli나 eeumcube-cli 쿠키를 그대로 쓸 수 있나요?</summary>
+          <p>네. <code class="mono">modu auth sync</code> 명령 한 줄로 기존 단독 CLI에 저장된 쿠키를 바로 동기화합니다. 각 프로바이더 로그인도 <code class="mono">modu auth adot|eeum|toktok login</code>으로 지원합니다.</p>
+        </details>
+        <details class="faq">
+          <summary>공식 프로젝트인가요?</summary>
+          <p>아니요. 에스케이티, 카카오, 다음과 무관한 개인 학습 및 연구 목적의 비공식 오픈소스 프로젝트입니다.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div>modu-ai-cli v0.1.0 (MIT License, 비공식 개인 학습 프로젝트)</div>
+      <div class="footer-links">
+        <a href="https://github.com/hjun1052/modu-ai-cli" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/hjun1052/modu-ai-cli/releases/tag/v0.1.0" rel="noopener noreferrer">v0.1.0 릴리스 노트</a>
+        <a href="./llms.txt">llms.txt</a>
+        <a href="./sitemap.xml">sitemap.xml</a>
+        <a href="./en/" hreflang="en">English</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll(".copy-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var text = btn.getAttribute("data-copy") || "";
+        if (navigator.clipboard && text) {
+          navigator.clipboard.writeText(text).then(function () {
+            var prev = btn.textContent;
+            btn.textContent = "복사됨";
+            setTimeout(function () { btn.textContent = prev; }, 1400);
+          });
+        }
+      });
+    });
+  </script>
+</body>
+</html>

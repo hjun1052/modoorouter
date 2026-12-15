@@ -1,0 +1,25 @@
+# modu-ai-cli (modu)
+
+> Unified zero-dependency Python 3.9+ CLI, local OpenAI-compatible gateway (auto-fallback + free Korean TTS), and MCP server for Korean "모두의 AI" services: SKT A.ll (all.adot.ai), Daum EumCube (eeumcube.daum.net), and Kakao Dr.TalkTalk (ai4all.kakao.com).
+
+- Website (Korean): https://hjun1052.github.io/modu-ai-cli/
+- Website (English): https://hjun1052.github.io/modu-ai-cli/en/
+- GitHub Repository: https://github.com/hjun1052/modu-ai-cli
+- License: MIT
+- Platforms: macOS, Linux, Windows (Python 3.9+, 0 external dependencies)
+
+## Core Capabilities
+
+1. **Unified Router & Auto-Fallback (`modu-auto`)**: Routes across SKT A.ll (`adot`), Daum EumCube (`eeum`), and Kakao Dr.TalkTalk (`toktok`) with automatic failover on 429/5xx errors.
+2. **Parallel Comparison (`modu compare`)**: Queries multiple Korean AI providers simultaneously and displays answers and latency side by side.
+3. **Free Korean NC Varco TTS & Realtime Trends**: `modu tts` (5 Korean voices, MP3) and `modu trend` (live Daum realtime keywords) with no login required.
+4. **Unified OpenAI-Compatible Gateway (`modu serve` / `modu service`)**:
+   - `POST /v1/chat/completions` (`modu-auto`, `adot-all`, `eeumcube`, `eeumcube-speed`, `eeumcube-balanced`, `eeumcube-quality`, `toktok`)
+   - `POST /v1/audio/speech` (OpenAI-compatible free Korean MP3 TTS)
+   - `GET /v1/trends`
+5. **Unified stdio MCP Server (`modu mcp install`)**: Registers `modu_chat`, `modu_compare`, `modu_trend`, `modu_tts` in Claude Desktop, Cursor, Claude Code, and Antigravity.
+
+## Quick Install
+
+- macOS / Linux: `curl -fsSL https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.sh | bash`
+- Windows (PowerShell): `irm https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.ps1 | iex`
