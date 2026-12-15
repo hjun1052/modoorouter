@@ -336,7 +336,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         self._err(404, f"Unknown endpoint: {path}", "invalid_request_error")
 
     def _parse_routing_options(self, body: Dict[str, Any]) -> Tuple[str, str, Optional[List[str]], Optional[List[str]], bool]:
-        req_model = str(body.get("model") or "modu/auto")
+        req_model = str(body.get("model") or "mor/auto")
         req_models = body.get("models") if isinstance(body.get("models"), list) else None
         models_list = [str(m) for m in req_models if isinstance(m, str) and m.strip()] if req_models else None
 
@@ -402,7 +402,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             self._err(400, "'input' is required.", "invalid_request_error")
             return
 
-        req_model = str(body.get("model") or "modu/auto")
+        req_model = str(body.get("model") or "mor/auto")
         provider, mode, models_list, order_override, allow_fallbacks = self._parse_routing_options(body)
         stream = bool(body.get("stream", False))
         resp_id = f"resp_{uuid.uuid4().hex[:24]}"
@@ -617,7 +617,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             self._err(400, "'messages' must be a non-empty list.", "invalid_request_error")
             return
 
-        req_model = str(body.get("model") or "modu/auto")
+        req_model = str(body.get("model") or "mor/auto")
         provider, mode, models_list, order_override, allow_fallbacks = self._parse_routing_options(body)
         resp_fmt = body.get("response_format")
         json_mode = isinstance(resp_fmt, dict) and str(resp_fmt.get("type") or "").lower() in ("json_object", "json_schema")
@@ -809,7 +809,7 @@ def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, api_key: Opti
     print(f"  - OpenAI API: http://{host}:{port}/v1", flush=True)
     if auto_gen:
         print(f"  - Security  : 외부 바인딩 감지 → 임시 API 키 자동 생성됨: {key}", flush=True)
-    print("  - Models    : modu/auto, modu/auto:fast, modu/auto:deep, modu/auto:race, skt/adot-all, daum/eeumcube(:quality), kakao/toktok", flush=True)
+    print("  - Models    : mor/auto, mor/auto:fast, mor/auto:deep, mor/auto:race, skt/adot-all, daum/eeumcube(:quality), kakao/toktok", flush=True)
     print(f"  - TTS       : POST http://{host}:{port}/v1/audio/speech (NC 바르코 무료 한국어 TTS)", flush=True)
     try:
         srv.serve_forever()

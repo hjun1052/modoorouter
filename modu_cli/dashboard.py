@@ -51,6 +51,12 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
       backdrop-filter: blur(14px); border-bottom: 1px solid var(--border);
     }}
     .tb-left {{ display: flex; align-items: center; gap: 10px; min-width: 0; }}
+    .brand-home {{
+      display: inline-flex; align-items: center; gap: 9px; cursor: pointer;
+      padding: 4px 8px 4px 4px; border-radius: 8px; border: none; background: transparent;
+      color: var(--text); transition: background 0.14s;
+    }}
+    .brand-home:hover {{ background: rgba(255,255,255,0.05); }}
     .logo-box {{
       width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
       background: linear-gradient(135deg, #3b82f6, #8b5cf6 55%, #ec4899);
@@ -186,8 +192,23 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
     .model-list {{ display: grid; gap: 10px; }}
     .m-card {{
       padding: 16px 18px; border-radius: 11px; background: var(--card);
-      border: 1px solid var(--border); transition: border-color 0.14s, background 0.14s;
+      border: 1px solid var(--border); transition: border-color 0.14s, background 0.14s; cursor: pointer;
     }}
+    .spec-grid {{
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px;
+    }}
+    .spec-card {{
+      padding: 14px 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--border);
+    }}
+    .spec-card span {{ display: block; font-size: 11.5px; color: var(--text-3); margin-bottom: 4px; }}
+    .spec-card strong {{ font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--text); }}
+    .snip-tabs {{ display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }}
+    .snip-tab {{
+      height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--bg-sub); color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer;
+    }}
+    .snip-tab.active {{ background: rgba(163,230,53,0.12); border-color: rgba(163,230,53,0.4); color: var(--accent); }}
+    @media (max-width: 720px) {{ .spec-grid {{ grid-template-columns: repeat(2, 1fr); }} }}
     .m-card:hover {{ border-color: var(--border-strong); background: var(--card-hover); }}
     .m-top {{
       display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; flex-wrap: wrap;
@@ -305,18 +326,20 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
 <body>
   <header class="topbar">
     <div class="tb-left">
-      <svg width="26" height="24" viewBox="16 20 96 86" style="flex-shrink:0;" aria-label="ModooRouter">
-        <defs>
-          <linearGradient id="tbL" x1="30" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#6366F1"/></linearGradient>
-          <linearGradient id="tbM" x1="64" y1="48" x2="64" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#A855F7"/><stop offset="100%" stop-color="#FB7185"/></linearGradient>
-          <linearGradient id="tbR" x1="98" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FACC15"/><stop offset="100%" stop-color="#FB7185"/></linearGradient>
-        </defs>
-        <path d="M30 92V46c0-9 10-13 17-7l17 16" fill="none" stroke="url(#tbL)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M98 92V46c0-9-10-13-17-7L64 55" fill="none" stroke="url(#tbR)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M64 55v39" fill="none" stroke="url(#tbM)" stroke-width="12" stroke-linecap="round"/>
-      </svg>
+      <button class="brand-home" type="button" onclick="switchView('models')" title="홈 (Models)으로 이동">
+        <svg width="26" height="24" viewBox="16 20 96 86" style="flex-shrink:0;" aria-label="ModooRouter">
+          <defs>
+            <linearGradient id="tbL" x1="30" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#6366F1"/></linearGradient>
+            <linearGradient id="tbM" x1="64" y1="48" x2="64" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#A855F7"/><stop offset="100%" stop-color="#FB7185"/></linearGradient>
+            <linearGradient id="tbR" x1="98" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FACC15"/><stop offset="100%" stop-color="#FB7185"/></linearGradient>
+          </defs>
+          <path d="M30 92V46c0-9 10-13 17-7l17 16" fill="none" stroke="url(#tbL)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M98 92V46c0-9-10-13-17-7L64 55" fill="none" stroke="url(#tbR)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M64 55v39" fill="none" stroke="url(#tbM)" stroke-width="12" stroke-linecap="round"/>
+        </svg>
+        <span style="font-size:14px;font-weight:700;letter-spacing:-0.01em;">ModooRouter</span>
+      </button>
       <div class="crumb">
-        <span>ModooRouter</span>
         <span class="sep">/</span>
         <span class="ws" id="ep-host">Local</span>
       </div>
@@ -399,6 +422,14 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
         </div>
       </section>
 
+      <!-- 1b. Model Detail View (OpenRouter Model Page) -->
+      <section class="view" data-pane="detail">
+        <div style="margin-bottom:14px;">
+          <button class="btn sm" type="button" onclick="switchView('models')">← Back to Models</button>
+        </div>
+        <div id="detail-root"></div>
+      </section>
+
       <!-- 2. Chat Room View -->
       <section class="view" data-pane="chat">
         <div class="page-head">
@@ -412,10 +443,10 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span style="font-size:12px;color:var(--text-3);">Model</span>
               <select class="chat-sel" id="chat-model">
-                <option value="modu/auto">modu/auto (Auto Fallback)</option>
-                <option value="modu/auto:fast">modu/auto:fast (Low Latency)</option>
-                <option value="modu/auto:deep">modu/auto:deep (Deep Research)</option>
-                <option value="modu/auto:race">modu/auto:race (Fastest Wins)</option>
+                <option value="mor/auto">mor/auto (Auto Fallback)</option>
+                <option value="mor/auto:fast">mor/auto:fast (Low Latency)</option>
+                <option value="mor/auto:deep">mor/auto:deep (Deep Research)</option>
+                <option value="mor/auto:race">mor/auto:race (Fastest Wins)</option>
                 <option value="skt/adot-all">skt/adot-all (SKT 에이닷올)</option>
                 <option value="daum/eeumcube">daum/eeumcube (다음 이음큐브)</option>
                 <option value="daum/eeumcube:quality">daum/eeumcube:quality (Deep Research)</option>
@@ -514,11 +545,11 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
     document.getElementById('ep-host').textContent = window.location.host;
     const sdkSnippet = `from openai import OpenAI
 
-client = OpenAI(base_url="${{origin}}/v1", api_key="modu")
+client = OpenAI(base_url="${{origin}}/v1", api_key="mor")
 
 # 1. OpenRouter-style fallback chain
 resp = client.chat.completions.create(
-    model="modu/auto",
+    model="mor/auto",
     extra_body={{"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/toktok"]}},
     messages=[{{"role": "user", "content": "한국어 RAG 설계 핵심 3가지"}}],
 )
@@ -557,6 +588,7 @@ speech.stream_to_file("hello.mp3")`;
     }});
 
     let allModels = [];
+    let lastProviderStats = {{}};
     let activeCat = 'all';
     const tagColors = {{ chat: '#60a5fa', search: '#34d399', reasoning: '#c084fc', tts: '#fb7185', trends: '#f59e0b', fallback: '#a3e635', fast: '#38bdf8', race: '#f472b6', memory: '#facc15', schedules: '#fbbf24' }};
 
@@ -606,14 +638,14 @@ speech.stream_to_file("hello.mp3")`;
         const ctx = m.context_length ? `${{Math.round(m.context_length/1024)}}K context` : 'Audio MP3';
         const isTts = (m.capabilities || []).includes('tts') && !(m.capabilities || []).includes('chat');
         const actBtn = isTts
-          ? `<button class="btn sm" type="button" onclick="switchView('tts')">Open TTS →</button>`
-          : `<button class="btn sm" type="button" onclick="launchChat('${{m.id}}')">Chat →</button>`;
-        return `<div class="m-card">
+          ? `<button class="btn sm" type="button" onclick="event.stopPropagation();switchView('tts')">Open TTS →</button>`
+          : `<button class="btn sm" type="button" onclick="event.stopPropagation();launchChat('${{m.id}}')">Chat →</button>`;
+        return `<div class="m-card" onclick="openModelDetail('${{m.id}}')">
           <div class="m-top">
             <div class="m-title-wrap">
               <span class="m-ico ${{pk}}">${{provBadgeText(pk)}}</span>
               <span class="m-title">${{m.name}}</span>
-              <span class="m-id" title="Click to copy model ID" onclick="copyText('${{m.id}}', this)">${{m.id}}</span>
+              <span class="m-id" title="Click to copy model ID" onclick="event.stopPropagation();copyText('${{m.id}}', this)">${{m.id}}</span>
             </div>
             <div class="m-right">
               <span class="st-pill ${{stClass}}">${{stLabel}}</span>
@@ -630,6 +662,96 @@ speech.stream_to_file("hello.mp3")`;
           </div>
         </div>`;
       }}).join('');
+    }}
+
+    function openModelDetail(modelId) {{
+      const m = allModels.find(x => x.id === modelId);
+      if (!m) return;
+      const pk = provKey(m);
+      const stClass = m.status === 'ready' ? '' : (m.status === 'cooldown' ? 'warn' : 'dim');
+      const stLabel = m.status === 'ready' ? 'Ready' : (m.status === 'cooldown' ? 'Cooldown' : 'Auth Required');
+      const isTts = (m.capabilities || []).includes('tts') && !(m.capabilities || []).includes('chat');
+      const ctx = m.context_length ? `${{Math.round(m.context_length/1024)}}K tokens` : 'MP3 Audio';
+      const tags = (m.capabilities || []).map(c => `<span class="m-tag"><i style="background:${{tagColors[c] || '#9ca3af'}}"></i>${{c}}</span>`).join('');
+      const aliases = (m.aliases || []).map(a => `<span class="m-id" onclick="copyText('${{a}}', this)">${{a}}</span>`).join(' ');
+      const pstat = lastProviderStats[pk] || null;
+
+      const pyCode = isTts
+        ? `from openai import OpenAI\n\nclient = OpenAI(base_url="${{origin}}/v1", api_key="mor")\nspeech = client.audio.speech.create(\n    model="tts-1",\n    voice="mina",\n    input="안녕하세요, 모두라우터 무료 한국어 음성입니다.",\n)\nspeech.stream_to_file("out.mp3")`
+        : `from openai import OpenAI\n\nclient = OpenAI(base_url="${{origin}}/v1", api_key="mor")\nresp = client.chat.completions.create(\n    model="${{m.id}}",\n    messages=[{{"role": "user", "content": "안녕하세요!"}}],\n)\nprint(resp.choices[0].message.content)`;
+      const curlCode = isTts
+        ? `curl -X POST ${{origin}}/v1/audio/speech \\\n  -H "Content-Type: application/json" \\\n  -d '{{"model":"tts-1","voice":"mina","input":"안녕하세요!"}}' \\\n  --output out.mp3`
+        : `curl -X POST ${{origin}}/v1/chat/completions \\\n  -H "Content-Type: application/json" \\\n  -d '{{"model":"${{m.id}}","messages":[{{"role":"user","content":"안녕하세요!"}}]}}'`;
+      const cliCode = isTts
+        ? `mor tts "안녕하세요, 모두라우터 무료 한국어 음성입니다." -v mina -o out.mp3 --play`
+        : `mor -M ${{m.id}} "안녕하세요!"`;
+
+      const primaryCta = isTts
+        ? `<button class="btn primary" type="button" onclick="switchView('tts')">Open TTS Studio →</button>`
+        : `<button class="btn primary" type="button" onclick="launchChat('${{m.id}}')">Chat with this model →</button>`;
+
+      const root = document.getElementById('detail-root');
+      root.innerHTML = `
+        <div class="page-head" style="margin-bottom:14px;">
+          <div class="m-title-wrap">
+            <span class="m-ico ${{pk}}" style="width:32px;height:32px;font-size:13px;">${{provBadgeText(pk)}}</span>
+            <div>
+              <h1 style="margin:0;font-size:21px;">${{m.name}}</h1>
+              <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
+                <span class="m-id" onclick="copyText('${{m.id}}', this)">${{m.id}}</span>
+                <span class="st-pill ${{stClass}}">${{stLabel}}</span>
+              </div>
+            </div>
+          </div>
+          <div class="head-actions">
+            ${{primaryCta}}
+          </div>
+        </div>
+
+        <p class="m-desc" style="font-size:14px;margin-bottom:16px;">${{m.description}}</p>
+
+        <div class="spec-grid">
+          <div class="spec-card"><span>Context Window</span><strong>${{ctx}}</strong></div>
+          <div class="spec-card"><span>Input Pricing</span><strong style="color:var(--emerald);">₩0 / 1M</strong></div>
+          <div class="spec-card"><span>Output Pricing</span><strong style="color:var(--emerald);">₩0 / 1M</strong></div>
+          <div class="spec-card"><span>Provider</span><strong>${{m.owned_by}}</strong></div>
+        </div>
+
+        <div class="box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+            <strong>Capabilities &amp; Aliases</strong>
+            ${{pstat ? `<span style="font-family:var(--mono);font-size:12px;color:var(--text-3);">requests=${{pstat.requests}} · avg=${{pstat.avg_latency_ms}}ms</span>` : ''}}
+          </div>
+          <div class="m-tags" style="margin-bottom:10px;">${{tags}}</div>
+          ${{aliases ? `<div style="font-size:12px;color:var(--text-3);">Aliases: ${{aliases}}</div>` : ''}}
+        </div>
+
+        <div class="box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+            <div class="snip-tabs">
+              <button class="snip-tab active" type="button" data-s="py">Python (OpenAI SDK)</button>
+              <button class="snip-tab" type="button" data-s="curl">cURL</button>
+              <button class="snip-tab" type="button" data-s="cli">CLI (mor)</button>
+            </div>
+            <button class="btn sm" id="detail-copy" type="button">Copy Snippet</button>
+          </div>
+          <pre class="code" id="detail-code"></pre>
+        </div>
+      `;
+      const snips = {{ py: pyCode, curl: curlCode, cli: cliCode }};
+      let curSnip = 'py';
+      const codeEl = document.getElementById('detail-code');
+      codeEl.textContent = snips.py;
+      root.querySelectorAll('.snip-tab').forEach(b => {{
+        b.addEventListener('click', () => {{
+          curSnip = b.dataset.s;
+          root.querySelectorAll('.snip-tab').forEach(x => x.classList.toggle('active', x === b));
+          codeEl.textContent = snips[curSnip];
+        }});
+      }});
+      document.getElementById('detail-copy').addEventListener('click', function() {{ copyText(snips[curSnip], this); }});
+      switchView('detail');
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === 'models'));
     }}
 
     function copyText(txt, el) {{
@@ -671,6 +793,7 @@ speech.stream_to_file("hello.mp3")`;
         ]);
         const dh = await rh.json();
         const provs = dh.providers || {{}};
+        lastProviderStats = provs;
         let totReq = 0, totOk = 0;
         for (const p of ['adot', 'eeum', 'toktok']) {{
           const s = provs[p] || {{}};

@@ -29,12 +29,13 @@ from modu_cli.server import ModuGatewayServer
 
 class TestRouterAndOpenRouterFeatures(unittest.TestCase):
     def test_openrouter_model_resolution(self) -> None:
+        self.assertEqual(resolve_model_spec("mor/auto")[:2], ("auto", "auto"))
         self.assertEqual(resolve_model_spec("modu/auto")[:2], ("auto", "auto"))
         self.assertEqual(resolve_model_spec("skt/adot-all")[:2], ("adot", "auto"))
         self.assertEqual(resolve_model_spec("daum/eeumcube:quality")[:2], ("eeum", "quality"))
         self.assertEqual(resolve_model_spec("kakao/toktok")[:2], ("toktok", "auto"))
-        self.assertEqual(resolve_model_spec("modu/auto:race")[:2], ("race", "speed"))
-        prov, mode, order, _ = resolve_model_spec("modu/auto:deep")
+        self.assertEqual(resolve_model_spec("mor/auto:race")[:2], ("race", "speed"))
+        prov, mode, order, _ = resolve_model_spec("mor/auto:deep")
         self.assertEqual((prov, mode, order), ("auto", "quality", ["eeum", "adot", "toktok"]))
         # Dynamic suffix
         self.assertEqual(resolve_model_spec("eeum:fast")[:2], ("eeum", "speed"))
@@ -193,7 +194,7 @@ class TestUnifiedGatewayAndMCP(unittest.TestCase):
         req = urllib.request.Request(self._url("/v1/models"), headers={"Authorization": "Bearer k"})
         with urllib.request.urlopen(req) as r:
             ids = [m["id"] for m in json.loads(r.read())["data"]]
-            for expected in ("modu/auto", "skt/adot-all", "daum/eeumcube:quality", "kakao/toktok", "modu-auto", "tts-1"):
+            for expected in ("mor/auto", "skt/adot-all", "daum/eeumcube:quality", "kakao/toktok", "modu-auto", "tts-1"):
                 self.assertIn(expected, ids)
 
         req_one = urllib.request.Request(self._url("/v1/models/skt%2Fadot-all"), headers={"Authorization": "Bearer k"})

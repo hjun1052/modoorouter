@@ -25,47 +25,47 @@ USER_AGENT = (
 # OpenRouter-style canonical model catalog
 MODEL_CATALOG: List[Dict[str, Any]] = [
     {
-        "id": "modu/auto",
-        "aliases": ["modu-auto", "auto", "openrouter/auto"],
+        "id": "mor/auto",
+        "aliases": ["modu/auto", "modu-auto", "auto", "openrouter/auto"],
         "provider": "auto",
         "mode": "auto",
-        "owned_by": "modu-ai-cli",
-        "name": "Modu Auto Router (자동 폴백)",
+        "owned_by": "modoorouter",
+        "name": "ModooRouter Auto (자동 폴백)",
         "description": "에이닷올 → 이음큐브 → 톡톡박사 순 자동 폴백 라우터 (403/429 서킷 브레이커 내장)",
         "capabilities": ["chat", "search", "fallback"],
         "context_length": 32768,
     },
     {
-        "id": "modu/auto:fast",
-        "aliases": ["modu-fast"],
+        "id": "mor/auto:fast",
+        "aliases": ["modu/auto:fast", "mor-fast", "modu-fast"],
         "provider": "auto",
         "mode": "speed",
         "order": ["adot", "eeum", "toktok"],
-        "owned_by": "modu-ai-cli",
-        "name": "Modu Auto Fast (저지연 우선)",
+        "owned_by": "modoorouter",
+        "name": "ModooRouter Auto Fast (저지연 우선)",
         "description": "빠른 응답 우선 자동 폴백 라우터",
         "capabilities": ["chat", "fast", "fallback"],
         "context_length": 32768,
     },
     {
-        "id": "modu/auto:deep",
-        "aliases": ["modu-deep", "modu-quality"],
+        "id": "mor/auto:deep",
+        "aliases": ["modu/auto:deep", "mor-deep", "modu-deep", "modu-quality"],
         "provider": "auto",
         "mode": "quality",
         "order": ["eeum", "adot", "toktok"],
-        "owned_by": "modu-ai-cli",
-        "name": "Modu Auto Deep (깊은 조사 우선)",
+        "owned_by": "modoorouter",
+        "name": "ModooRouter Auto Deep (깊은 조사 우선)",
         "description": "이음큐브 깊은 조사(quality) 우선, 한도 초과 시 에이닷올 자동 폴백",
         "capabilities": ["chat", "search", "reasoning", "fallback"],
         "context_length": 32768,
     },
     {
-        "id": "modu/auto:race",
-        "aliases": ["modu-race"],
+        "id": "mor/auto:race",
+        "aliases": ["modu/auto:race", "mor-race", "modu-race"],
         "provider": "race",
         "mode": "speed",
-        "owned_by": "modu-ai-cli",
-        "name": "Modu Race (병렬 최속 응답)",
+        "owned_by": "modoorouter",
+        "name": "ModooRouter Race (병렬 최속 응답)",
         "description": "가용 프로바이더에 동시 요청해 가장 먼저 완료된 응답을 즉시 반환",
         "capabilities": ["chat", "fast", "race"],
         "context_length": 32768,
@@ -164,7 +164,7 @@ def resolve_model_spec(model: Optional[str]) -> Tuple[str, str, Optional[List[st
     - Legacy aliases: `modu-auto`, `adot-all`, `eeumcube-quality`, `toktok`
     - Suffix modifiers: `:fast`, `:speed`, `:balanced`, `:quality`, `:deep`, `:online`, `:race`
     """
-    raw = (model or "modu/auto").strip()
+    raw = (model or "mor/auto").strip()
     key = raw.lower()
     if key in _MODEL_LOOKUP:
         e = _MODEL_LOOKUP[key]
@@ -191,7 +191,7 @@ def resolve_model_spec(model: Optional[str]) -> Tuple[str, str, Optional[List[st
                 mode = "speed"
             return prov, mode, order, f"{e['id']}:{suffix}"
 
-    return "auto", "auto", None, "modu/auto"
+    return "auto", "auto", None, "mor/auto"
 
 
 class ModuAPIError(RuntimeError):
@@ -377,7 +377,7 @@ def load_json_file(path: Path) -> Dict[str, Any]:
 
 
 DEFAULT_USER_CONFIG: Dict[str, Any] = {
-    "default_model": "modu/auto",
+    "default_model": "mor/auto",
     "fallback_order": ["adot", "eeum", "toktok"],
     "default_voice": "mina",
     "timeout": 90,
@@ -546,7 +546,7 @@ class ProviderRouter:
                     res = fut.result()
                     if res.text:
                         self._record_success(pname, res.latency_ms)
-                        res.model = "modu/auto:race"
+                        res.model = "mor/auto:race"
                         res.attempts = attempts + [{"provider": pname, "ok": True, "latency_ms": res.latency_ms}]
                         return res
                     err = ModuAPIError(res.error or f"{pname} 빈 응답", provider=pname)
@@ -635,7 +635,7 @@ class ProviderRouter:
 
         # 5) Auto-fallback chain
         order = self._default_order(order_override)
-        chain = [(p, eff_mode, canonical_model or "modu/auto") for p in order]
+        chain = [(p, eff_mode, canonical_model or "mor/auto") for p in order]
         return self._execute_chain(
             prompt,
             chain,
