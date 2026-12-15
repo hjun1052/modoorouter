@@ -7,10 +7,11 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import threading
-import time
 import unittest
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -25,6 +26,7 @@ from modu_cli.providers import (
 from modu_cli.providers.adot import AdotProvider
 from modu_cli.providers.eeum import EeumProvider
 from modu_cli.providers.toktok import ToktokProvider
+from modu_cli.server import ModuGatewayServer
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -174,6 +176,78 @@ class TestRepl(CliCase):
         self.assertIn("알 수 없는 명령입니다: /foo", out)
         self.assertIn("/race 명령 뒤에 내용을 입력해 주세요", out)
         self.assertEqual(sum(m.call_count for m in mocks.values()), 0)
+
+class TestConfigValidation(CliCase):
+    """CD-08, CD-09 and the talktalk_in_auto default."""
+
+    def test_config_set_rejects_non_integer_timeout(self) -> None:
+        code, _, err = self.run_main(["config", "set", "timeout", "abc"])
+        self.assertEqual(code, 2)
+        self.assertIn("abc", err)
+        self.assertEqual(load_user_config(self.cfg_dir)["timeout"], 90)
+
+    def test_config_set_validates_and_normalizes_fallback_order(self) -> None:
+        code, _, err = self.run_main(["config", "set", "fallback_order", "toktok,foo"])
+        self.assertEqual(code, 2)
+        self.assertIn("foo", err)
+        self.assertEqual(load_user_config(self.cfg_dir)["fallback_order"], ["adot", "eeum", "talktalk"])
+        code, _, _ = self.run_main(["config", "set", "fallback_order", "Toktok,adot,talktalk"])
+        self.assertEqual(code, 0)
+        self.assertEqual(load_user_config(self.cfg_dir)["fallback_order"], ["talktalk", "adot"])
+
+    def test_router_survives_garbage_timeout_in_config(self) -> None:
+        (self.cfg_dir / "config.json").write_text(json.dumps({"timeout": "abc"}), encoding="utf-8")
+        code, out, _ = self.run_main(["models", "--json"])
+        self.assertEqual(code, 0)
+        self.assertIn("models", out)
+
+    def test_stats_configured_order_is_cleaned(self) -> None:
+        (self.cfg_dir / "config.json").write_text(
+            json.dumps({"fallback_order": ["toktok", "foo", "adot", "adot"]}), encoding="utf-8"
+        )
+        router = ProviderRouter(config_dir=self.cfg_dir)
+        srv = ModuGatewayServer(("127.0.0.1", 0), api_key="k", router_factory=lambda: router)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{srv.server_address[1]}/v1/stats", headers={"Authorization": "Bearer k"}
+        )
+        with urllib.request.urlopen(req) as r:
+            data = json.loads(r.read())
+        self.assertEqual(data["configured_order"], ["talktalk", "adot"])
+
+    def test_citation_style_survives_reload_and_later_saves(self) -> None:
+        save_user_config({"citation_style": "strip"}, self.cfg_dir)
+        self.assertEqual(load_user_config(self.cfg_dir)["citation_style"], "strip")
+        save_user_config({"fallback_order": ["eeum", "adot"]}, self.cfg_dir)
+        self.assertEqual(load_user_config(self.cfg_dir)["citation_style"], "strip")
+        self.assertEqual(load_user_config(Path(tempfile.mkdtemp()))["citation_style"], "links")
+
+    def test_talktalk_stays_out_of_auto_until_opted_in(self) -> None:
+        self.assertIs(load_user_config(self.cfg_dir)["talktalk_in_auto"], False)
+        with mock.patch.object(ToktokProvider, "has_cookies", return_value=True):
+            router = ProviderRouter(config_dir=self.cfg_dir)
+            self.assertNotIn("talktalk", router._default_order())
+            self.assertNotIn("talktalk", router._default_order(["talktalk", "adot"]))
+            mocks = self.fake_all()
+            router.compare("q")
+            self.assertEqual(mocks["talktalk"].call_count, 0)
+            # An explicit provider choice is not affected by the default.
+            self.assertEqual(router.chat("q", provider="talktalk").provider, "talktalk")
+
+            code, _, _ = self.run_main(["config", "set", "talktalk_in_auto", "true"])
+            self.assertEqual(code, 0)
+            self.assertIs(load_user_config(self.cfg_dir)["talktalk_in_auto"], True)
+            router = ProviderRouter(config_dir=self.cfg_dir)
+            self.assertEqual(router._default_order(), ["adot", "eeum", "talktalk"])
+            router.compare("q")
+            self.assertEqual(mocks["talktalk"].call_count, 2)
+
+    def test_talktalk_in_auto_rejects_non_boolean(self) -> None:
+        code, _, err = self.run_main(["config", "set", "talktalk_in_auto", "maybe"])
+        self.assertEqual(code, 2)
+        self.assertIn("true 또는 false", err)
 
 
 if __name__ == "__main__":

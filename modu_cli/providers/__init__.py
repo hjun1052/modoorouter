@@ -430,7 +430,21 @@ DEFAULT_USER_CONFIG: Dict[str, Any] = {
     "default_voice": "mina",
     "timeout": 90,
     "api_key": "",
+    "citation_style": "links",
+    # Kakao's terms restrict automated access, so Dr.TalkTalk joins auto/race/council/compare only after opt-in.
+    "talktalk_in_auto": False,
 }
+
+
+def clean_provider_order(raw: Any) -> List[str]:
+    """Normalize a configured provider order: `toktok` -> `talktalk`, unknown and duplicate names dropped."""
+    out: List[str] = []
+    for item in raw if isinstance(raw, list) else []:
+        k = str(item or "").strip().lower()
+        k = "talktalk" if k == "toktok" else k
+        if k in ("adot", "eeum", "talktalk") and k not in out:
+            out.append(k)
+    return out or ["adot", "eeum", "talktalk"]
 
 
 def load_user_config(config_dir: Optional[Path] = None) -> Dict[str, Any]:
@@ -499,6 +513,9 @@ class ProviderRouter:
 
     def get(self, name: str) -> Any:
         return self._map[self.canonical_provider(name)]
+
+    def _talktalk_in_auto(self) -> bool:
+        return self.user_config.get("talktalk_in_auto") is True and self.talktalk.has_cookies()
 
     def is_in_cooldown(self, pname: str) -> bool:
         with self._health_lock:
@@ -577,7 +594,7 @@ class ProviderRouter:
             if k == "toktok":
                 k = "talktalk"
             if k in self._map and k not in order:
-                if k == "talktalk" and not self.talktalk.has_cookies():
+                if k == "talktalk" and not self._talktalk_in_auto():
                     continue
                 order.append(k)
         if not order:
@@ -906,7 +923,7 @@ class ProviderRouter:
         targets = (
             [self.canonical_provider(p) for p in providers]
             if providers
-            else (["adot", "eeum", "talktalk"] if self.talktalk.has_cookies() else ["adot", "eeum"])
+            else (["adot", "eeum", "talktalk"] if self._talktalk_in_auto() else ["adot", "eeum"])
         )
         results: Dict[str, ChatResponse] = {}
 

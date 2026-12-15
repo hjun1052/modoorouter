@@ -42,6 +42,13 @@ from .service import (
     uninstall_service,
 )
 
+TALKTALK_NOTICE = (
+    "주의: 카카오 서비스 이용약관 제12조 2항 3호는 자동화 프로그램을 통한 기계적 접근을 이용 제한 사유로 정하고 있습니다. "
+    "톡톡박사를 이 프로그램으로 호출하면 카카오 계정의 이용이 제한될 수 있습니다.\n"
+    "톡톡박사는 기본 설정에서 자동 선택, race, council, compare에 포함되지 않습니다. "
+    "포함하려면 `mor config set talktalk_in_auto true`를 실행해 주세요."
+)
+
 SUBCOMMANDS = {
     "chat",
     "compare",
@@ -760,6 +767,9 @@ def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
             except Exception:
                 pass
 
+    if router.talktalk.has_cookies():
+        print(_c("\n" + TALKTALK_NOTICE, "33", sys.stdout))
+
     # 3. Quick next steps
     print(_c("\n[3/3] 준비 완료!", "1;32", sys.stdout))
     print("  • 바로 질문하기     : modu \"안녕하세요!\"")
@@ -826,9 +836,34 @@ def _handle_config(router: ProviderRouter, rest: List[str]) -> int:
     if cmd == "set":
         val: Any = ns.value
         if ns.key == "fallback_order":
-            val = [x.strip().lower() for x in ns.value.split(",") if x.strip()]
+            names = [x for x in ns.value.split(",") if x.strip()]
+            if not names:
+                print("fallback_order에는 프로바이더 이름을 하나 이상 쉼표로 구분해 입력해야 합니다.", file=sys.stderr)
+                return 2
+            try:
+                val = list(dict.fromkeys(router.canonical_provider(x) for x in names))
+            except ModuAPIError as exc:
+                print(f"fallback_order를 저장하지 않았습니다. {exc}", file=sys.stderr)
+                return 2
         elif ns.key == "timeout":
-            val = max(10, int(ns.value))
+            try:
+                val = max(10, int(ns.value))
+            except ValueError:
+                print(f"timeout은 초 단위 정수여야 하는데 '{ns.value}'를 받았습니다.", file=sys.stderr)
+                return 2
+        elif ns.key == "citation_style":
+            val = ns.value.strip().lower()
+            if val not in ("links", "strip", "raw"):
+                print("citation_style은 links, strip, raw 중 하나여야 합니다.", file=sys.stderr)
+                return 2
+        elif ns.key == "talktalk_in_auto":
+            low = ns.value.strip().lower()
+            if low not in ("true", "false", "1", "0", "yes", "no", "on", "off"):
+                print("talktalk_in_auto는 true 또는 false로 입력해야 합니다.", file=sys.stderr)
+                return 2
+            val = low in ("true", "1", "yes", "on")
+            if val:
+                print(_c(TALKTALK_NOTICE.split("\n")[0], "33", sys.stderr), file=sys.stderr)
         cfg = save_user_config({ns.key: val}, router.config_dir)
         print(f"설정 저장 완료: {ns.key} = {val}")
         print(json.dumps(cfg, ensure_ascii=False, indent=2))
@@ -1037,6 +1072,8 @@ def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
             return 1
         prov.set_cookie_header(cookie_val)
         print(f"Firefox/Zen에서 {ns.provider} 쿠키를 가져와 저장했습니다.")
+        if prov is router.talktalk:
+            print(_c(TALKTALK_NOTICE, "33", sys.stdout))
         return 0
     if ns.action == "logout":
         prov.clear_session()
@@ -1049,6 +1086,8 @@ def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
         return 1
     prov.set_cookie_header(cookie_val)
     print(f"{ns.provider} 쿠키를 저장했습니다.")
+    if prov is router.talktalk:
+        print(_c(TALKTALK_NOTICE, "33", sys.stdout))
     return 0
 
 

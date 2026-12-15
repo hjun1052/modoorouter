@@ -30,6 +30,7 @@ from .providers import (
     ModuAPIError,
     ProviderRouter,
     extract_cookie_from_curl,
+    clean_provider_order,
     load_user_config,
     resolve_model_spec,
     save_user_config,
@@ -654,7 +655,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 pass
             return
         if path in ("/v1/stats", "/stats"):
-            cfg_order = list(router.user_config.get("fallback_order") or ["adot", "eeum", "talktalk"])
+            cfg_order = clean_provider_order(router.user_config.get("fallback_order"))
             cite_style = str(router.user_config.get("citation_style") or "links")
             self._send_json(
                 200,
