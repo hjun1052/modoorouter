@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, List, Optional, Sequence
 
 from . import __version__
+from .cdp_auth import detect_chromium_browsers, fetch_cdp_cookies, launch_chromium_cdp, open_cdp_tab
 from .mcp_server import ModuMCPServer, install_mcp_clients, mcp_clients_status, uninstall_mcp_clients
 from .providers import (
     DEFAULT_USER_CONFIG,
@@ -563,66 +564,118 @@ def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
     print(_c("[1/3] 기존 단독 CLI(adot-cli / eeumcube-cli) 쿠키 자동 확인", "1;34", sys.stdout))
     _sync_existing_cli_cookies(router)
 
-    # 2. Detect cookie-importable browser (Firefox / Zen)
-    detected = _detect_cookie_browser()
-    if detected:
-        b_label, b_cmd = detected
-        print(_c(f"\n[2/3] 쿠키 자동 import 지원 브라우저 감지됨: {b_label} ✓", "1;32", sys.stdout))
-        print(f"      엔터(o)를 누르면 {b_label}에서 각 서비스 로그인 페이지를 열고, 로그인 후 엔터 한 번으로 쿠키를 자동 가져옵니다.")
-    else:
-        b_label, b_cmd = None, None
-        print(_c("\n[2/3] 서비스별 로그인 쿠키 연동 (Firefox/Zen 미설치 → 기본 브라우저 + Copy as cURL 방식)", "1;34", sys.stdout))
-        print("      (에이닷올·이음큐브 TTS는 무로그인도 가능하므로 모두 건너뛰기 가능)")
+    # 2. Detect all auto-import capable browsers (Chromium CDP + Firefox/Zen sqlite)
+    chromiums = detect_chromium_browsers()
+    ff = _detect_cookie_browser()
+    choices: List[tuple] = [("cdp", lbl, exe) for lbl, exe in chromiums]
+    if ff:
+        choices.append(("firefox", ff[0], ff[1]))
 
-    for pname, label in (
-        ("adot", "SKT 에이닷올"),
-        ("eeum", "다음 이음큐브 (익명 5회 한도 해제)"),
-        ("toktok", "카카오 톡톡박사"),
-    ):
-        url, domains, hint = _PROVIDER_LOGIN_INFO[pname]
-        prompt_msg = (
-            f"\n  {label}({pname}) — [{b_label} 열기=Enter / 건너뛰기=s]: "
-            if detected
-            else f"\n  {label}({pname}) — [브라우저 열기=o / 건너뛰기=Enter]: "
-        )
+    selected_mode = "manual"
+    selected_label = ""
+    selected_target: Any = None
+
+    if choices:
+        print(_c("\n[2/3] 쿠키 자동 추출 지원 브라우저가 감지되었습니다 ✓", "1;32", sys.stdout))
+        for idx, (kind, lbl, _) in enumerate(choices, 1):
+            tag = "Chromium CDP 전용창" if kind == "cdp" else "SQLite 직접 읽기"
+            print(f"      {idx}. {lbl} ({tag})")
+        print("      0. 수동 (Copy as cURL)")
         try:
-            ans = input(prompt_msg).strip().lower()
+            pick = input("      사용할 브라우저 번호 (Enter=1번): ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
+        if pick == "0":
+            selected_mode = "manual"
+        else:
+            idx = int(pick) - 1 if pick.isdigit() and 1 <= int(pick) <= len(choices) else 0
+            selected_mode, selected_label, selected_target = choices[idx]
+    else:
+        print(_c("\n[2/3] 서비스별 로그인 쿠키 연동 (지원 브라우저 미감지 → Copy as cURL 방식)", "1;34", sys.stdout))
 
-        if detected:
-            if ans in ("s", "skip", "n"):
-                continue
-            print(f"  {b_label}에서 {label} 로그인 페이지를 엽니다: {url}")
-            _open_url_in_browser(url, b_cmd)
+    cdp_proc = None
+    cdp_port = 0
+    cdp_profile = router.config_dir / "browser-profile"
+
+    try:
+        for pname, label in (
+            ("adot", "SKT 에이닷올"),
+            ("eeum", "다음 이음큐브 (익명 5회 한도 해제)"),
+            ("toktok", "카카오 톡톡박사"),
+        ):
+            url, domains, hint = _PROVIDER_LOGIN_INFO[pname]
+            # EumCube login goes through Daum/Kakao SSO so include kakao.com cookies too
+            eff_domains = domains + (("kakao.com",) if pname == "eeum" else ())
+            prompt_msg = (
+                f"\n  {label}({pname}) — [{selected_label} 열기=Enter / 건너뛰기=s]: "
+                if selected_mode in ("cdp", "firefox")
+                else f"\n  {label}({pname}) — [브라우저 열기=o / 건너뛰기=Enter]: "
+            )
             try:
-                input(f"  {b_label}에서 로그인을 완료한 뒤 Enter를 누르면 쿠키를 자동 추출합니다 (건너뛰기: Ctrl+C): ")
+                ans = input(prompt_msg).strip().lower()
             except (EOFError, KeyboardInterrupt):
                 print()
-                continue
-            cval = read_firefox_cookies(domains)
-            if cval:
-                router.get(pname).set_cookie_header(cval)
-                print(_c(f"  ✓ {b_label}에서 {pname} 쿠키 자동 저장 완료!", "32", sys.stdout))
-            else:
-                print(_c(f"  {b_label} 프로필에서 {pname} 쿠키를 아직 찾지 못했습니다. (웹 대시보드 http://127.0.0.1:8790/ 에서도 등록 가능)", "33", sys.stdout))
-        else:
-            if ans != "o":
-                continue
-            print(f"  브라우저를 엽니다: {url}")
-            _open_url_in_browser(url, None)
-            try:
-                input(f"  로그인 후 개발자도구 Network 탭({hint}) → Copy as cURL 복사 뒤 Enter (취소: Ctrl+C): ")
-                raw = _read_clipboard()
-                cval = extract_cookie_from_curl(raw)
+                break
+
+            if selected_mode == "cdp":
+                if ans in ("s", "skip", "n"):
+                    continue
+                if cdp_proc is None:
+                    print(f"  {selected_label} 전용 창을 띄웁니다: {url}")
+                    cdp_proc, cdp_port = launch_chromium_cdp(selected_target, cdp_profile, url)
+                else:
+                    print(f"  {selected_label} 새 탭으로 엽니다: {url}")
+                    open_cdp_tab(cdp_port, url)
+                try:
+                    input(f"  {selected_label}에서 로그인을 완료한 뒤 Enter를 누르면 쿠키를 자동 추출합니다 (건너뛰기: Ctrl+C): ")
+                except (EOFError, KeyboardInterrupt):
+                    print()
+                    continue
+                cval = fetch_cdp_cookies(cdp_port, eff_domains)
                 if cval:
                     router.get(pname).set_cookie_header(cval)
-                    print(_c(f"  ✓ {pname} 쿠키 저장 완료!", "32", sys.stdout))
+                    print(_c(f"  ✓ {selected_label} CDP에서 {pname} 쿠키 자동 저장 완료!", "32", sys.stdout))
                 else:
-                    print(_c("  클립보드에서 쿠키를 찾지 못했습니다. 웹 대시보드(http://127.0.0.1:8790/)에서 붙여넣을 수 있습니다.", "33", sys.stdout))
-            except Exception as exc:
-                print(_c(f"  건너뜀: {exc}", "33", sys.stdout))
+                    print(_c(f"  {pname} 쿠키를 아직 찾지 못했습니다. (웹 대시보드 http://127.0.0.1:8790/ 에서도 등록 가능)", "33", sys.stdout))
+            elif selected_mode == "firefox":
+                if ans in ("s", "skip", "n"):
+                    continue
+                print(f"  {selected_label}에서 {label} 로그인 페이지를 엽니다: {url}")
+                _open_url_in_browser(url, selected_target)
+                try:
+                    input(f"  {selected_label}에서 로그인을 완료한 뒤 Enter를 누르면 쿠키를 자동 추출합니다 (건너뛰기: Ctrl+C): ")
+                except (EOFError, KeyboardInterrupt):
+                    print()
+                    continue
+                cval = read_firefox_cookies(eff_domains)
+                if cval:
+                    router.get(pname).set_cookie_header(cval)
+                    print(_c(f"  ✓ {selected_label}에서 {pname} 쿠키 자동 저장 완료!", "32", sys.stdout))
+                else:
+                    print(_c(f"  {selected_label} 프로필에서 {pname} 쿠키를 아직 찾지 못했습니다.", "33", sys.stdout))
+            else:
+                if ans != "o":
+                    continue
+                print(f"  브라우저를 엽니다: {url}")
+                _open_url_in_browser(url, None)
+                try:
+                    input(f"  로그인 후 개발자도구 Network 탭({hint}) → Copy as cURL 복사 뒤 Enter (취소: Ctrl+C): ")
+                    raw = _read_clipboard()
+                    cval = extract_cookie_from_curl(raw)
+                    if cval:
+                        router.get(pname).set_cookie_header(cval)
+                        print(_c(f"  ✓ {pname} 쿠키 저장 완료!", "32", sys.stdout))
+                    else:
+                        print(_c("  클립보드에서 쿠키를 찾지 못했습니다. 웹 대시보드(http://127.0.0.1:8790/)에서 붙여넣을 수 있습니다.", "33", sys.stdout))
+                except Exception as exc:
+                    print(_c(f"  건너뜀: {exc}", "33", sys.stdout))
+    finally:
+        if cdp_proc is not None:
+            try:
+                cdp_proc.terminate()
+            except Exception:
+                pass
 
     # 3. Quick next steps
     print(_c("\n[3/3] 준비 완료!", "1;32", sys.stdout))

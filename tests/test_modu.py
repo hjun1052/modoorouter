@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
+from modu_cli.cdp_auth import encode_ws_text_frame, filter_cookies_for_domains
 from modu_cli.cli import _attach_files
 from modu_cli.mcp_server import ModuMCPServer, install_mcp_clients, mcp_clients_status, uninstall_mcp_clients
 from modu_cli.providers import (
@@ -122,6 +123,22 @@ class TestRouterAndOpenRouterFeatures(unittest.TestCase):
             self.assertIn("[시스템 지침]", attached)
             self.assertIn("[첨부 파일: hello.py]", attached)
             self.assertIn("print('hi')", attached)
+
+    def test_cdp_ws_frame_and_cookie_filter(self) -> None:
+        frame = encode_ws_text_frame('{"id":1}')
+        self.assertEqual(frame[0], 0x81)
+        self.assertTrue(frame[1] & 0x80)  # masked client frame
+        filtered = filter_cookies_for_domains(
+            [
+                {"domain": ".kakao.com", "name": "_kawlt", "value": "abc"},
+                {"domain": "ai4all.kakao.com", "name": "sid", "value": "xyz"},
+                {"domain": "evil.com", "name": "bad", "value": "1"},
+            ],
+            ("ai4all.kakao.com", "kakao.com"),
+        )
+        self.assertIn("_kawlt=abc", filtered)
+        self.assertIn("sid=xyz", filtered)
+        self.assertNotIn("bad=1", filtered)
 
 
 class TestUnifiedGatewayAndMCP(unittest.TestCase):
