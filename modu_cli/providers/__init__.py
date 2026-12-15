@@ -33,7 +33,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "name": "ModooRouter Auto (자동 폴백)",
         "description": "에이닷올 → 이음큐브 → 톡톡박사 순 자동 폴백 라우터 (403/429 서킷 브레이커 내장)",
         "capabilities": ["chat", "search", "fallback"],
-        "context_length": 32768,
+        "context_length": 40000,
     },
     {
         "id": "mor/auto:fast",
@@ -45,7 +45,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "name": "ModooRouter Auto Fast (저지연 우선)",
         "description": "빠른 응답 우선 자동 폴백 라우터",
         "capabilities": ["chat", "fast", "fallback"],
-        "context_length": 32768,
+        "context_length": 40000,
     },
     {
         "id": "mor/auto:deep",
@@ -57,7 +57,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "name": "ModooRouter Auto Deep (깊은 조사 우선)",
         "description": "이음큐브 깊은 조사(quality) 우선, 한도 초과 시 에이닷올 자동 폴백",
         "capabilities": ["chat", "search", "reasoning", "fallback"],
-        "context_length": 32768,
+        "context_length": 40000,
     },
     {
         "id": "mor/auto:race",
@@ -68,7 +68,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "name": "ModooRouter Race (병렬 최속 응답)",
         "description": "가용 프로바이더에 동시 요청해 가장 먼저 완료된 응답을 즉시 반환",
         "capabilities": ["chat", "fast", "race"],
-        "context_length": 32768,
+        "context_length": 40000,
     },
     {
         "id": "mor/auto:council",
@@ -79,7 +79,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "name": "ModooRouter Council (3사 합의 · 교차검증)",
         "description": "에이닷올·이음큐브·톡톡박사에 동시 질문 후 교차검증해 하나의 완성된 답변으로 종합",
         "capabilities": ["chat", "search", "reasoning", "fallback"],
-        "context_length": 32768,
+        "context_length": 40000,
     },
     {
         "id": "skt/adot-all",
@@ -90,7 +90,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "name": "SKT 에이닷올 (A.ll)",
         "description": "무로그인 즉시 사용 가능한 SKT 에이닷올 (안정적인 기본 폴백 엔진)",
         "capabilities": ["chat", "search"],
-        "context_length": 32768,
+        "context_length": 40000,
     },
     {
         "id": "skt/adot-image",
@@ -134,7 +134,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "name": "다음 이음큐브 (자동 조사)",
         "description": "질문에 맞춰 속도와 깊이를 자동 조절하는 다음 이음큐브",
         "capabilities": ["chat", "search", "tts", "trends"],
-        "context_length": 32768,
+        "context_length": 11500,
     },
     {
         "id": "daum/eeumcube:speed",
@@ -145,7 +145,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "name": "다음 이음큐브 (빠르게)",
         "description": "짧은 조사로 빠르게 응답하는 이음큐브 speed 모드",
         "capabilities": ["chat", "search", "fast"],
-        "context_length": 32768,
+        "context_length": 11500,
     },
     {
         "id": "daum/eeumcube:balanced",
@@ -156,7 +156,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "name": "다음 이음큐브 (균형)",
         "description": "검색 깊이와 속도의 균형을 맞춘 이음큐브 balanced 모드",
         "capabilities": ["chat", "search"],
-        "context_length": 32768,
+        "context_length": 11500,
     },
     {
         "id": "daum/eeumcube:quality",
@@ -167,7 +167,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "name": "다음 이음큐브 (깊게 / Deep Research)",
         "description": "더 많은 웹 소스를 교차 조사하는 이음큐브 quality 모드",
         "capabilities": ["chat", "search", "reasoning"],
-        "context_length": 32768,
+        "context_length": 11500,
     },
     {
         "id": "kakao/talktalk",
@@ -239,6 +239,11 @@ def resolve_model_spec(model: Optional[str]) -> Tuple[str, str, Optional[List[st
             return prov, mode, order, f"{e['id']}:{suffix}"
 
     return "auto", "auto", None, "mor/auto"
+
+
+# 프로바이더별로 실측한 한 번의 입력 상한(글자 수). 넘으면 호출하지 않고 체인에서 건너뛴다.
+# 에이닷올은 4만 자까지 통과하고 8만 자부터 502, 이음큐브는 1.2만 자에서 400, 톡톡박사는 1,000자에서 400이다.
+PROVIDER_MAX_CHARS = {"adot": 40000, "eeum": 11500, "talktalk": 1000}
 
 
 class ModuAPIError(RuntimeError):
@@ -522,7 +527,7 @@ class ProviderRouter:
             self._cooldown_until.pop(pname, None)
             self._cooldown_reason.pop(pname, None)
 
-    def _record_failure(self, pname: str, exc: Exception) -> None:
+    def _record_failure(self, pname: str, exc: Exception, cooldown: bool = True) -> None:
         status = getattr(exc, "status", None)
         cooldown_sec = 0.0
         if status == 403 and ("한도" in str(exc) or "quota" in str(exc).lower()):
@@ -535,6 +540,8 @@ class ProviderRouter:
             status == 403 and isinstance(getattr(exc, "payload", None), dict) and exc.payload.get("code") == "ERR-AOA-10422"
         ):
             cooldown_sec = 300.0
+        if not cooldown:
+            cooldown_sec = 0.0
         with self._health_lock:
             st = self._stats[pname]
             st["requests"] += 1
@@ -838,6 +845,16 @@ class ProviderRouter:
                 deduped.append(item)
 
         for idx, (pname, pmode, mlabel) in enumerate(deduped):
+            limit = PROVIDER_MAX_CHARS.get(pname)
+            if limit and len(prompt) > limit:
+                # 입력 길이 문제는 프로바이더 장애가 아니므로 실패 통계나 쿨다운에 넣지 않는다.
+                attempts.append({"provider": pname, "ok": False, "skipped": "too_long", "limit": limit})
+                last_err = ModuAPIError(
+                    f"{pname}은(는) 한 번에 최대 {limit:,}자까지만 받습니다. 현재 입력은 {len(prompt):,}자입니다.",
+                    provider=pname,
+                    status=400,
+                )
+                continue
             prov = self.get(pname)
             emitted = False
 
@@ -887,6 +904,12 @@ class ProviderRouter:
                 if emitted:
                     raise ModuAPIError(f"{pname} 스트리밍 중 오류: {exc}", provider=pname) from exc
                 continue
+        if attempts and all(a.get("skipped") == "too_long" for a in attempts):
+            limits = ", ".join(f"{a['provider']} {a['limit']:,}자" for a in attempts)
+            raise ModuAPIError(
+                f"입력이 {len(prompt):,}자라서 사용할 수 있는 프로바이더의 상한({limits})을 넘었습니다.",
+                status=400,
+            )
         raise ModuAPIError(f"모든 프로바이더 호출 실패: {last_err}")
 
     def compare(
@@ -933,7 +956,8 @@ class ProviderRouter:
             self._record_success("adot", int((time.monotonic() - t0) * 1000))
             return res
         except Exception as exc:
-            self._record_failure("adot", exc)
+            # 로그인하지 않은 상태의 이미지·STT 실패가 채팅 순서까지 바꾸지 않도록 쿨다운은 걸지 않는다.
+            self._record_failure("adot", exc, cooldown=False)
             raise
 
     def transcribe_audio(
@@ -954,5 +978,6 @@ class ProviderRouter:
             self._record_success("adot", int((time.monotonic() - t0) * 1000))
             return res
         except Exception as exc:
-            self._record_failure("adot", exc)
+            # 로그인하지 않은 상태의 이미지·STT 실패가 채팅 순서까지 바꾸지 않도록 쿨다운은 걸지 않는다.
+            self._record_failure("adot", exc, cooldown=False)
             raise

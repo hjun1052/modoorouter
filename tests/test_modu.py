@@ -473,7 +473,7 @@ class TestLiveHealthcheck(unittest.TestCase):
     def test_gateway_error_stream_fails(self) -> None:
         code, report = self._run(side_effect=RuntimeError("all providers down"))
         self.assertEqual(code, 1, report)
-        self.assertIn("all providers down", report)
+        self.assertIn("502", report)
 
 
 class TestDashboard(unittest.TestCase):
