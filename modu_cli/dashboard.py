@@ -1,4 +1,4 @@
-"""Zero-dependency embedded dark-glass local Web Dashboard for ModuRouter (:8790)."""
+"""Zero-dependency embedded dark-glass local Web Dashboard for ModooRouter (:8790)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ModuRouter Dashboard — 모두라우터 v{__version__}</title>
+  <title>ModooRouter Dashboard — 모두라우터 v{__version__}</title>
   <style>
     :root {{
       --bg: #060911; --surface: rgba(255,255,255,0.036); --surface-2: rgba(255,255,255,0.06);
@@ -127,7 +127,7 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
       <div class="brand">
         <span class="mark">&gt;_</span>
         <div>
-          <div>ModuRouter <span style="font-weight:500;color:var(--dim);font-size:0.86rem;">모두라우터 v{__version__}</span></div>
+          <div>ModooRouter <span style="font-weight:500;color:var(--dim);font-size:0.86rem;">모두라우터 v{__version__}</span></div>
           <div style="font-size:0.76rem;color:var(--muted);font-family:var(--mono);" id="ep-url"></div>
         </div>
       </div>

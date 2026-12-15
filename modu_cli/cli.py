@@ -518,7 +518,7 @@ def _handle_key(router: ProviderRouter, rest: List[str]) -> int:
 
 
 def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
-    print(_c(f"\nModuRouter (모두라우터) v{__version__} 초기 설정 마법사", "1;36", sys.stdout))
+    print(_c(f"\nModooRouter (모두라우터) v{__version__} 초기 설정 마법사", "1;36", sys.stdout))
     print(_c("※ 비공식 오픈소스 프로젝트입니다. 각 서비스 이용약관 범위 내 개인 개발·연구 용도로 사용해 주세요.\n", "2", sys.stdout))
 
     # 1. Sync standalone CLI cookies if present
@@ -573,11 +573,11 @@ def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
 
 
 def _handle_dashboard(rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu dashboard", description="로컬 ModuRouter 웹 대시보드 열기")
+    p = argparse.ArgumentParser(prog="modu dashboard", description="로컬 ModooRouter 웹 대시보드 열기")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     ns = p.parse_args(rest)
     url = f"http://127.0.0.1:{ns.port}/"
-    print(f"ModuRouter 웹 대시보드를 엽니다: {url}")
+    print(f"ModooRouter 웹 대시보드를 엽니다: {url}")
     print("(서버가 꺼져 있다면 먼저 `modu serve` 또는 `modu service install`을 실행하세요.)")
     try:
         webbrowser.open(url)

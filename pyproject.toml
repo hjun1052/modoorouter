@@ -13,7 +13,7 @@ dependencies = []
 
 [project.scripts]
 modu = "modu_cli.cli:main"
-modurouter = "modu_cli.cli:main"
+modoorouter = "modu_cli.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["modu_cli*"]

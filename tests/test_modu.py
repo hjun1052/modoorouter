@@ -191,7 +191,7 @@ class TestUnifiedGatewayAndMCP(unittest.TestCase):
         with urllib.request.urlopen(self._url("/")) as r:
             self.assertEqual(r.status, 200)
             self.assertIn("text/html", r.headers.get("Content-Type") or "")
-            self.assertIn("ModuRouter", r.read().decode("utf-8"))
+            self.assertIn("ModooRouter", r.read().decode("utf-8"))
 
         status_imp, _, d_imp = self._post(
             "/v1/auth/import-curl",

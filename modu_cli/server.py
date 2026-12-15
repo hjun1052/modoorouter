@@ -304,7 +304,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 200,
                 {
                     "status": "ok",
-                    "service": "modurouter",
+                    "service": "modoorouter",
                     "version": __version__,
                     "providers": srv.get_router().stats(),
                 },
@@ -804,7 +804,7 @@ def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, api_key: Opti
         key = f"sk-modu-{secrets.token_urlsafe(24)}"
         auto_gen = True
     srv = ModuGatewayServer((host, port), api_key=key)
-    print(f"ModuRouter (모두라우터) v{__version__} 실행 중:", flush=True)
+    print(f"ModooRouter (모두라우터) v{__version__} 실행 중:", flush=True)
     print(f"  - Dashboard : http://{host}:{port}/", flush=True)
     print(f"  - OpenAI API: http://{host}:{port}/v1", flush=True)
     if auto_gen:

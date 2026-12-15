@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="./assets/banner.svg" alt="SKT 에이닷올 · 다음 이음큐브 · 카카오 톡톡박사 → ModuRouter (모두라우터)" width="840" />
+  <img src="./assets/banner.svg" alt="SKT 에이닷올 · 다음 이음큐브 · 카카오 톡톡박사 → ModooRouter (모두라우터)" width="840" />
 </p>
 
-# ModuRouter (모두라우터) — 한국 무료 AI 통합 API 게이트웨이 · CLI · MCP
+# ModooRouter (모두라우터) — 한국 무료 AI 통합 API 게이트웨이 · CLI · MCP
 
 [![CI](https://github.com/hjun1052/modu-ai-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/hjun1052/modu-ai-cli/actions/workflows/ci.yml)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Dependencies: Zero](https://img.shields.io/badge/dependencies-0%20(stdlib%20only)-2ea44f)](./pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-> **SKT 에이닷올**(`all.adot.ai`) · **다음 이음큐브**(`eeumcube.daum.net`) · **카카오 톡톡박사**(`ai4all.kakao.com`)를 **하나의 OpenRouter급 무료 OpenAI 호환 API(`:8790`), 로컬 웹 대시보드, 무료 한국어 TTS API, CLI(`modu` / `modurouter`), MCP 서버**로 통합합니다.
+> **SKT 에이닷올**(`all.adot.ai`) · **다음 이음큐브**(`eeumcube.daum.net`) · **카카오 톡톡박사**(`ai4all.kakao.com`)를 **하나의 OpenRouter급 무료 OpenAI 호환 API(`:8790`), 로컬 웹 대시보드, 무료 한국어 TTS API, CLI(`modu` / `modoorouter`), MCP 서버**로 통합합니다.
 >
 > - **공식 문서 & API 가이드**: [한국어](https://hjun1052.github.io/modu-ai-cli/) · [English](https://hjun1052.github.io/modu-ai-cli/en/)
 > - **의존성 0개**: 순수 Python 3.9+ 표준 라이브러리 (`macOS / Linux / Windows`)

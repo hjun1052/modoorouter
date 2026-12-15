@@ -19,10 +19,10 @@ fi
 
 chmod +x "$INSTALL_DIR/bin/modu"
 ln -sfn "$INSTALL_DIR/bin/modu" "$BIN_DIR/modu"
-ln -sfn "$INSTALL_DIR/bin/modu" "$BIN_DIR/modurouter"
+ln -sfn "$INSTALL_DIR/bin/modu" "$BIN_DIR/modoorouter"
 
 echo ""
-echo "✓ ModuRouter (모두라우터) 설치 완료: $BIN_DIR/modu (별칭: modurouter)"
+echo "✓ ModooRouter (모두라우터) 설치 완료: $BIN_DIR/modu (별칭: modoorouter)"
 "$BIN_DIR/modu" --version
 echo ""
 echo "안내: 비공식 오픈소스 커뮤니티 프로젝트이며 SKT·다음·카카오와 공식 제휴 관계가 아닙니다."
