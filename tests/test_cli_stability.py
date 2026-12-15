@@ -299,6 +299,37 @@ class TestLaunchers(unittest.TestCase):
         self.assertIn('"%~dp0mor"', text)
         self.assertNotIn("__main__.py", text)
 
+class TestExitCodes(CliCase):
+    """CD-20: failures must be visible in the exit code, and expected errors must not print tracebacks."""
+
+    def test_compare_fails_when_every_provider_fails(self) -> None:
+        self.fake_all(
+            adot=ModuAPIError("a"), eeum=ModuAPIError("e"), talktalk=ModuAPIError("t")
+        )
+        code, _, _ = self.run_main(["compare", "-p", "adot,eeum", "질문"])
+        self.assertEqual(code, 1)
+
+    def test_compare_succeeds_when_one_provider_answers(self) -> None:
+        self.fake_all(adot=ModuAPIError("a"))
+        code, _, _ = self.run_main(["compare", "-p", "adot,eeum", "질문"])
+        self.assertEqual(code, 0)
+
+    def test_image_with_zero_images_fails(self) -> None:
+        with mock.patch.object(ProviderRouter, "generate_image", return_value={"images": []}):
+            code, _, err = self.run_main(["image", "그림", "-o", str(self.cfg_dir / "x.png")])
+        self.assertEqual(code, 1)
+        self.assertIn("이미지가 없어서", err)
+
+    def test_os_error_is_one_line_unless_debug(self) -> None:
+        with mock.patch.object(ProviderRouter, "chat", side_effect=OSError("disk full")):
+            code, _, err = self.run_main(["질문"])
+            self.assertEqual(code, 1)
+            self.assertIn("오류: disk full", err)
+            self.assertNotIn("Traceback", err)
+            with mock.patch.dict(os.environ, {"MODU_DEBUG": "1"}):
+                code, _, err = self.run_main(["질문"])
+            self.assertIn("Traceback", err)
+
 
 if __name__ == "__main__":
     unittest.main()

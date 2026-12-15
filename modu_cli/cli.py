@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -889,7 +890,7 @@ def _handle_compare(router: ProviderRouter, rest: List[str]) -> int:
                 indent=2,
             )
         )
-        return 0
+        return 0 if any(not r.error for r in results) else 1
     for r in results:
         hdr = f"=== {r.provider.upper()} ({r.latency_ms / 1000:.1f}s) ==="
         print(_c(hdr, "1;36", sys.stdout))
@@ -898,7 +899,7 @@ def _handle_compare(router: ProviderRouter, rest: List[str]) -> int:
         else:
             print(r.text or "(빈 응답)")
         print()
-    return 0
+    return 0 if any(not r.error for r in results) else 1
 
 
 def _handle_trend(router: ProviderRouter, rest: List[str]) -> int:
@@ -1260,6 +1261,8 @@ def _handle_image(router: ProviderRouter, rest: List[str]) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
         saved.append(str(target))
+    if not saved:
+        print("생성된 이미지가 없어서 저장하지 못했습니다.", file=sys.stderr)
     if ns.as_json:
         print(json.dumps({"provider": "adot", "saved": saved, "count": len(saved), "text": res.get("text", "")}, ensure_ascii=False, indent=2))
     else:
@@ -1274,7 +1277,7 @@ def _handle_image(router: ProviderRouter, rest: List[str]) -> int:
             subprocess.Popen(["xdg-open", saved[0]])
         elif os.name == "nt":
             os.startfile(saved[0])  # type: ignore[attr-defined]
-    return 0
+    return 0 if saved else 1
 
 
 def _handle_omniroute(rest: List[str]) -> int:
@@ -1448,8 +1451,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return code
     except KeyboardInterrupt:
         return 130
-    except ModuAPIError as exc:
+    except (ModuAPIError, OSError, ValueError, EOFError) as exc:
         print(f"오류: {exc}", file=sys.stderr)
+        if os.environ.get("MODU_DEBUG"):
+            traceback.print_exc()
         return 1
 
 
