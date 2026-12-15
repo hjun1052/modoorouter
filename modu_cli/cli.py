@@ -50,6 +50,7 @@ SUBCOMMANDS = {
     "models",
     "trend",
     "tts",
+    "image",
     "schedules",
     "memories",
     "status",
@@ -1093,6 +1094,50 @@ def _handle_mcp(rest: List[str]) -> int:
     return ModuMCPServer().serve_stdio()
 
 
+def _handle_image(router: ProviderRouter, rest: List[str]) -> int:
+    import base64
+
+    p = argparse.ArgumentParser(prog="mor image")
+    p.add_argument("prompt", nargs="+", help="생성할 이미지 설명")
+    p.add_argument("-o", "--out", default="adot_image.png", help="저장 경로 (기본: adot_image.png)")
+    p.add_argument("--size", default="1024x1024", help="이미지 크기 힌트 (기본: 1024x1024)")
+    p.add_argument("--open", dest="open_file", action="store_true", help="생성 후 이미지 자동 열기")
+    p.add_argument("--json", dest="as_json", action="store_true")
+    ns = p.parse_args(rest)
+
+    prompt = " ".join(ns.prompt).strip()
+    if not ns.as_json:
+        print(_c("  [adot] 에이닷올 이미지 생성 중...", "2", sys.stderr), file=sys.stderr, flush=True)
+    res = router.generate_image(prompt, size=ns.size)
+    imgs = res.get("images") or []
+    saved: List[str] = []
+    out_base = Path(ns.out)
+    for idx, img in enumerate(imgs):
+        raw = base64.b64decode(img["b64_json"])
+        if len(imgs) == 1:
+            target = out_base
+        else:
+            target = out_base.with_name(f"{out_base.stem}_{idx + 1}{out_base.suffix or '.png'}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+        saved.append(str(target))
+    if ns.as_json:
+        print(json.dumps({"provider": "adot", "saved": saved, "count": len(saved), "text": res.get("text", "")}, ensure_ascii=False, indent=2))
+    else:
+        for s in saved:
+            print(f"✓ 이미지 저장 완료: {s}")
+        if res.get("text"):
+            print(_c(f"  {res['text'].strip()}", "2", sys.stdout))
+    if ns.open_file and saved:
+        if sys.platform == "darwin" and shutil.which("open"):
+            subprocess.Popen(["open", saved[0]])
+        elif sys.platform.startswith("linux") and shutil.which("xdg-open"):
+            subprocess.Popen(["xdg-open", saved[0]])
+        elif os.name == "nt":
+            os.startfile(saved[0])  # type: ignore[attr-defined]
+    return 0
+
+
 def _handle_omniroute(rest: List[str]) -> int:
     p = argparse.ArgumentParser(prog="mor omniroute")
     p.add_argument("action", nargs="?", default="status", choices=["status", "install"])
@@ -1162,6 +1207,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return _handle_trend(router, rest)
             if sub == "tts":
                 return _handle_tts(router, rest)
+            if sub == "image":
+                return _handle_image(router, rest)
             if sub == "schedules":
                 print(json.dumps(router.talktalk.list_schedules(), ensure_ascii=False, indent=2))
                 return 0

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import http.cookiejar
 import json
 import os
@@ -12,7 +13,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import (
     USER_AGENT,
@@ -183,7 +184,40 @@ class AdotProvider:
         )
         chunks: List[str] = []
         sources: List[Dict[str, str]] = []
+        images: List[Dict[str, Any]] = []
         seen_urls: set = set()
+        seen_image_ids: set = set()
+
+        def _collect_json_items(items: Any) -> None:
+            for c in items if isinstance(items, list) else []:
+                if not isinstance(c, dict) or c.get("type") != "json":
+                    continue
+                json_obj = c.get("json") or {}
+                if not isinstance(json_obj, dict):
+                    continue
+                payload_obj = json_obj.get("payload") or {}
+                if not isinstance(payload_obj, dict):
+                    continue
+                for item in payload_obj.get("sources") or payload_obj.get("items") or []:
+                    if isinstance(item, dict) and item.get("url") and item["url"] not in seen_urls:
+                        seen_urls.add(item["url"])
+                        sources.append({"title": str(item.get("title") or item["url"]), "url": str(item["url"])})
+                template_id = str(c.get("template_id") or json_obj.get("template_id") or "")
+                raw_imgs = payload_obj.get("images")
+                if template_id == "generated_image" or isinstance(raw_imgs, list):
+                    for img in raw_imgs or []:
+                        if not isinstance(img, dict):
+                            continue
+                        fid = str(img.get("drive_file_id") or "").strip()
+                        if fid and fid not in seen_image_ids:
+                            seen_image_ids.add(fid)
+                            quoted = urllib.parse.quote(fid, safe="")
+                            images.append({
+                                "drive_file_id": fid,
+                                "url": f"{self.base_url}/api/v1/drive/files/{quoted}",
+                                "thumbnail_url": f"{self.base_url}/api/v1/drive/files/{quoted}/resize?preset=thumb",
+                                "mime_type": str(img.get("mime_type") or "image/png"),
+                            })
 
         try:
             with self._opener.open(req, timeout=self.timeout) as resp:
@@ -217,6 +251,7 @@ class AdotProvider:
                             chunks.append(delta)
                             if on_delta:
                                 on_delta(delta)
+                        _collect_json_items(content)
                     elif etype in ("block.message", "block.done"):
                         content = (d.get("message") or {}).get("content") or (d.get("delta") or {}).get("content") or []
                         if not chunks:
@@ -225,13 +260,7 @@ class AdotProvider:
                                 chunks.append(txt)
                                 if on_delta:
                                     on_delta(txt)
-                        for c in content if isinstance(content, list) else []:
-                            if isinstance(c, dict) and c.get("type") == "json":
-                                payload_obj = (c.get("json") or {}).get("payload") or {}
-                                for item in payload_obj.get("sources") or payload_obj.get("items") or []:
-                                    if isinstance(item, dict) and item.get("url") and item["url"] not in seen_urls:
-                                        seen_urls.add(item["url"])
-                                        sources.append({"title": str(item.get("title") or item["url"]), "url": str(item["url"])})
+                        _collect_json_items(content)
                     elif etype in ("progress", "status", "tool.progress") and on_status:
                         msg = d.get("message") or d.get("text") or d.get("status")
                         if isinstance(msg, str) and msg.strip():
@@ -272,5 +301,80 @@ class AdotProvider:
             conversation_id=cid,
             text="".join(chunks),
             sources=sources,
+            images=images,
             latency_ms=int((time.monotonic() - t0) * 1000),
         )
+
+    def download_drive_file(self, drive_file_id: str) -> Tuple[bytes, str]:
+        fid = str(drive_file_id or "").strip()
+        if not fid:
+            raise ModuAPIError("drive_file_id가 비어 있습니다.", provider="adot", status=400)
+        quoted = urllib.parse.quote(fid, safe="")
+        url = f"{self.base_url}/api/v1/drive/files/{quoted}"
+        req = urllib.request.Request(url, headers=self._headers("*/*"), method="GET")
+        try:
+            with self._opener.open(req, timeout=self.timeout) as resp:
+                data = resp.read()
+                ctype = str(resp.headers.get("Content-Type") or "image/png").split(";")[0].strip()
+                return data, ctype
+        except urllib.error.HTTPError as exc:
+            try:
+                raise ModuAPIError(
+                    f"에이닷올 이미지 다운로드 실패 (HTTP {exc.code})",
+                    provider="adot",
+                    status=exc.code,
+                ) from exc
+            finally:
+                try:
+                    exc.close()
+                except Exception:
+                    pass
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ModuAPIError(f"에이닷올 이미지 다운로드 네트워크 오류: {exc}", provider="adot") from exc
+
+    def generate_image(
+        self,
+        prompt: str,
+        size: str = "1024x1024",
+        on_status: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        me = self.ensure_session()
+        if not me.get("authenticated"):
+            raise ModuAPIError(
+                "에이닷올 이미지 생성은 로그인이 필요합니다. `mor setup` 또는 `mor auth adot`으로 로그인해 주세요.",
+                provider="adot",
+                status=401,
+            )
+        clean_prompt = (prompt or "").strip()
+        if not clean_prompt:
+            raise ModuAPIError("이미지 생성 프롬프트가 비어 있습니다.", provider="adot", status=400)
+
+        size_hint = f" (비율/크기 참고: {size})" if size and size != "1024x1024" else ""
+        full_prompt = f"다음 설명대로 이미지를 생성해줘.{size_hint}\n{clean_prompt}"
+        resp = self.chat(full_prompt, on_status=on_status)
+        if not resp.images:
+            raise ModuAPIError(
+                resp.text.strip() or "에이닷올이 이미지를 생성하지 않았습니다.",
+                provider="adot",
+                status=502,
+            )
+
+        out_images: List[Dict[str, Any]] = []
+        for img in resp.images:
+            fid = img["drive_file_id"]
+            raw_bytes, mime = self.download_drive_file(fid)
+            out_images.append({
+                "drive_file_id": fid,
+                "b64_json": base64.b64encode(raw_bytes).decode("ascii"),
+                "mime_type": mime,
+                "revised_prompt": clean_prompt,
+            })
+
+        return {
+            "provider": "adot",
+            "model": "skt/adot-image",
+            "conversation_id": resp.conversation_id,
+            "text": resp.text,
+            "latency_ms": resp.latency_ms,
+            "images": out_images,
+        }

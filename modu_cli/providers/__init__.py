@@ -93,6 +93,17 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "context_length": 32768,
     },
     {
+        "id": "skt/adot-image",
+        "aliases": ["adot-image", "mor/image", "dall-e-3", "gpt-image-1"],
+        "provider": "adot",
+        "mode": "image",
+        "owned_by": "skt-adot",
+        "name": "SKT 에이닷올 이미지 생성 (로그인 필요)",
+        "description": "로그인한 SKT 에이닷올 계정으로 무료 AI 이미지 생성 (/v1/images/generations)",
+        "capabilities": ["image"],
+        "context_length": 4096,
+    },
+    {
         "id": "daum/eeumcube",
         "aliases": ["eeumcube", "eeum", "daum/eeum"],
         "provider": "eeum",
@@ -233,6 +244,7 @@ class ChatResponse:
     model: str = ""
     fallback_used: bool = False
     attempts: List[Dict[str, Any]] = field(default_factory=list)
+    images: List[Dict[str, Any]] = field(default_factory=list)
 
 
 def get_config_dir() -> Path:
@@ -868,3 +880,18 @@ class ProviderRouter:
         for th in threads:
             th.join()
         return [results[p] for p in targets]
+
+    def generate_image(
+        self,
+        prompt: str,
+        size: str = "1024x1024",
+        on_status: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        t0 = time.monotonic()
+        try:
+            res = self.adot.generate_image(prompt, size=size, on_status=on_status)
+            self._record_success("adot", int((time.monotonic() - t0) * 1000))
+            return res
+        except Exception as exc:
+            self._record_failure("adot", exc)
+            raise

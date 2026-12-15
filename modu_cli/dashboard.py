@@ -213,7 +213,7 @@ _PAGE = r"""<!doctype html>
       .side { position: static; height: 53px; padding: 0 16px; justify-content: center; background: var(--ground); border-bottom: 1px solid var(--line); }
       .brand { padding: 0; }
       .side-foot { display: none; }
-      .nav { position: fixed; z-index: 10; inset: auto 0 0; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--ground); border-top: 1px solid var(--line); }
+      .nav { position: fixed; z-index: 10; inset: auto 0 0; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--ground); border-top: 1px solid var(--line); }
       .nav a { min-height: 44px; display: grid; place-items: center; padding: 0; }
       .main { padding: 20px 16px calc(32px + var(--bottom)); }
       .main:has(.view-chat:not([hidden])) { padding-bottom: 0; }
@@ -257,6 +257,7 @@ _PAGE = r"""<!doctype html>
         <a href="#chat">채팅</a>
         <a href="#compare">비교</a>
         <a href="#speech">음성</a>
+        <a href="#image">이미지</a>
         <a href="#activity">활동</a>
         <a href="#connect">연결</a>
       </nav>
@@ -335,6 +336,29 @@ _PAGE = r"""<!doctype html>
           <p class="msg sub" id="tts-msg" role="status"></p>
           <audio id="tts-audio" controls hidden></audio>
           <p style="margin-top:12px"><a id="tts-dl" download="modoorouter.mp3" hidden>MP3 내려받기</a></p>
+        </div>
+      </section>
+
+      <section data-view="image" hidden>
+        <div class="narrow">
+          <div class="head"><h1>이미지 생성</h1></div>
+          <p class="sub" style="margin-bottom:18px">로그인한 SKT 에이닷올 계정으로 무료 AI 이미지를 생성합니다. (<code>POST /v1/images/generations</code>)</p>
+          <form id="img-form">
+            <label class="label" for="img-input">이미지 프롬프트</label>
+            <textarea class="field" id="img-input" rows="3" placeholder="예: 해질녘 한강 위로 날아가는 종이비행기, 따뜻한 수채화 일러스트"></textarea>
+            <div class="actions spread" style="margin-top:14px">
+              <label class="actions">비율
+                <select class="field" id="img-size" style="width:auto">
+                  <option value="1024x1024">정사각형 (1024×1024)</option>
+                  <option value="1792x1024">가로형 (1792×1024)</option>
+                  <option value="1024x1792">세로형 (1024×1792)</option>
+                </select>
+              </label>
+              <button class="btn primary" id="img-send">이미지 만들기</button>
+            </div>
+          </form>
+          <p class="msg sub" id="img-msg" role="status"></p>
+          <div id="img-out" style="margin-top:16px"></div>
         </div>
       </section>
 
@@ -721,7 +745,7 @@ _PAGE = r"""<!doctype html>
       const cut = hash.indexOf('/');
       const name = cut < 0 ? hash : hash.slice(0, cut);
       const arg = cut < 0 ? '' : hash.slice(cut + 1);
-      const view = name === 'model' ? 'detail' : ['chat', 'compare', 'speech', 'activity', 'connect'].includes(name) ? name : 'models';
+      const view = name === 'model' ? 'detail' : ['chat', 'compare', 'speech', 'image', 'activity', 'connect'].includes(name) ? name : 'models';
       document.querySelectorAll('[data-view]').forEach(v => { v.hidden = v.dataset.view !== view; });
       document.querySelectorAll('.nav a').forEach(a => {
         if (a.hash === '#' + (view === 'detail' ? 'models' : view)) a.setAttribute('aria-current', 'page');
@@ -975,6 +999,35 @@ _PAGE = r"""<!doctype html>
         say('음성을 만들었습니다.', 'ok');
       } catch (err) { say(failText(err), 'bad'); }
       $('tts-send').disabled = false;
+    });
+
+    /* Image Generation (SKT Adot All) */
+    $('img-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const prompt = $('img-input').value.trim();
+      const say = (t, cls) => { $('img-msg').textContent = t; $('img-msg').className = 'msg ' + cls; };
+      if (!prompt) { say('생성할 이미지 설명을 입력하세요.', 'bad'); return; }
+      $('img-send').disabled = true;
+      say('에이닷올에서 이미지를 그리는 중입니다...', 'sub');
+      $('img-out').innerHTML = '';
+      try {
+        const r = await fetch('/v1/images/generations', {
+          method: 'POST',
+          headers: hdrs(),
+          body: JSON.stringify({ model: 'skt/adot-image', prompt, size: $('img-size').value, response_format: 'b64_json' }),
+        });
+        if (!r.ok) throw new Error(await httpError(r));
+        const d = await r.json();
+        const items = d.data || [];
+        if (!items.length) throw new Error('생성된 이미지가 없습니다.');
+        $('img-out').innerHTML = items.map((it, idx) => {
+          const mime = it.mime_type || 'image/png';
+          const src = it.b64_json ? `data:${mime};base64,${it.b64_json}` : it.url;
+          return `<div style="margin-bottom:16px"><img src="${src}" alt="생성된 이미지 ${idx + 1}" style="max-width:100%;border-radius:12px;border:1px solid var(--line)" /><p style="margin-top:10px"><a class="btn" href="${src}" download="adot-image-${idx + 1}.png">PNG 내려받기</a></p></div>`;
+        }).join('');
+        say('이미지를 생성했습니다.', 'ok');
+      } catch (err) { say(failText(err), 'bad'); }
+      $('img-send').disabled = false;
     });
 
     /* Connect */

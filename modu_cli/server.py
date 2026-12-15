@@ -540,6 +540,27 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     return
             self._err(404, f"Model not found: {raw_id}", "invalid_request_error")
             return
+        if path.startswith("/v1/images/files/") or path.startswith("/images/files/"):
+            fid = urllib.parse.unquote(path.split("/images/files/", 1)[1]).strip()
+            if not fid:
+                self._err(400, "drive_file_id is required.", "invalid_request_error")
+                return
+            try:
+                raw_bytes, mime = router.adot.download_drive_file(fid)
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
+                return
+            try:
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(raw_bytes)))
+                self.send_header("Cache-Control", "private, max-age=600")
+                self.end_headers()
+                self.wfile.write(raw_bytes)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if path in ("/v1/stats", "/stats"):
             cfg_order = list(router.user_config.get("fallback_order") or ["adot", "eeum", "talktalk"])
             cite_style = str(router.user_config.get("citation_style") or "links")
@@ -817,6 +838,65 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 self.wfile.write(mp3)
             except (BrokenPipeError, ConnectionResetError):
                 pass
+            return
+
+        if path in ("/v1/images/generations", "/images/generations"):
+            t0 = time.monotonic()
+            prompt = str(body.get("prompt") or "").strip()
+            if not prompt:
+                self._err(400, "'prompt' is required.", "invalid_request_error")
+                return
+            req_model = str(body.get("model") or "skt/adot-image")
+            size = str(body.get("size") or "1024x1024")
+            resp_fmt = str(body.get("response_format") or "b64_json").lower()
+            try:
+                result = router.generate_image(prompt, size=size)
+            except ModuAPIError as exc:
+                srv.record_activity(
+                    endpoint="/v1/images/generations",
+                    model=req_model,
+                    provider="adot",
+                    status=exc.status or 502,
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    prompt_preview=prompt,
+                    error=str(exc),
+                )
+                self._err(exc.status or 502, str(exc))
+                return
+            srv.record_activity(
+                endpoint="/v1/images/generations",
+                model=req_model,
+                provider="adot",
+                status=200,
+                latency_ms=int((time.monotonic() - t0) * 1000),
+                prompt_preview=prompt,
+            )
+            host_hdr = self.headers.get("Host") or f"{DEFAULT_HOST}:{DEFAULT_PORT}"
+            scheme = "http"
+            data_items: List[Dict[str, Any]] = []
+            for img in result.get("images") or []:
+                fid = urllib.parse.quote(str(img.get("drive_file_id") or ""), safe="")
+                item: Dict[str, Any] = {
+                    "revised_prompt": img.get("revised_prompt") or prompt,
+                    "mime_type": img.get("mime_type") or "image/png",
+                    "drive_file_id": img.get("drive_file_id") or "",
+                }
+                if resp_fmt == "url":
+                    item["url"] = f"{scheme}://{host_hdr}/v1/images/files/{fid}"
+                else:
+                    item["b64_json"] = img.get("b64_json") or ""
+                    item["url"] = f"{scheme}://{host_hdr}/v1/images/files/{fid}"
+                data_items.append(item)
+            self._send_json(
+                200,
+                {
+                    "created": int(time.time()),
+                    "provider": "adot",
+                    "model": req_model,
+                    "text": result.get("text") or "",
+                    "data": data_items,
+                },
+            )
             return
 
         if path in ("/v1/config/fallback-order", "/config/fallback-order"):
