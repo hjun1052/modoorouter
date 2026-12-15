@@ -26,6 +26,15 @@ ADOT_BASE_URL = "https://all.adot.ai"
 ADOT_DEFAULT_AGENT = "b2c_core_agent"
 
 
+def _generate_uuidv7() -> str:
+    ms = int(time.time() * 1000)
+    rand = bytearray(os.urandom(10))
+    ts = ms.to_bytes(6, "big")
+    rand[0] = (rand[0] & 0x0F) | 0x70
+    rand[2] = (rand[2] & 0x3F) | 0x80
+    return str(uuid.UUID(bytes=bytes(ts) + bytes(rand)))
+
+
 class AdotProvider:
     name = "adot"
     display_name = "SKT 에이닷올"
@@ -156,7 +165,7 @@ class AdotProvider:
             if not cid:
                 raise ModuAPIError(f"에이닷올 대화 생성 실패: {conv}", provider="adot")
 
-        dialog_id = str(uuid.uuid4())
+        dialog_id = _generate_uuidv7()
         payload = {
             "dialog_id": dialog_id,
             "metadata": {"conversation_id": cid, "agent_id": agent_id},
@@ -164,7 +173,7 @@ class AdotProvider:
             "message": {"role": "user", "content": [{"type": "text", "text": prompt}]},
         }
         body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        stream_url = f"{self.base_url}/api/v1/events"
+        stream_url = f"{self.base_url}/api/v1/events?{urllib.parse.urlencode({'agent_id': agent_id})}"
         req = urllib.request.Request(
             stream_url,
             data=body_bytes,
