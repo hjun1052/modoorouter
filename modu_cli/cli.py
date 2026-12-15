@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -405,8 +406,8 @@ def _run_repl(router: ProviderRouter, provider: str = "auto", mode: str = "auto"
                         except OSError:
                             pass
                 continue
-            if line.startswith("/"):
-                cmd = line.split(None, 1)[0]
+            cmd = line.split(None, 1)[0]
+            if re.match(r"^/[A-Za-z?]+$", cmd):  # path-like input such as /etc/passwd is still a question
                 if cmd in ("/race", "/compare", "/tts"):
                     print(_c(f"{cmd} 명령 뒤에 내용을 입력해 주세요.", "33", sys.stdout))
                 else:

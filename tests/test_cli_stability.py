@@ -176,6 +176,12 @@ class TestRepl(CliCase):
         self.assertIn("알 수 없는 명령입니다: /foo", out)
         self.assertIn("/race 명령 뒤에 내용을 입력해 주세요", out)
         self.assertEqual(sum(m.call_count for m in mocks.values()), 0)
+    def test_path_like_input_is_still_sent_as_a_question(self) -> None:
+        mocks = self.fake_all()
+        _, _, out, _ = self.run_repl(["/etc/passwd 뭐야", "/exit"])
+        self.assertNotIn("알 수 없는 명령입니다", out)
+        self.assertEqual(sum(m.call_count for m in mocks.values()), 1)
+
 
 class TestConfigValidation(CliCase):
     """CD-08, CD-09 and the talktalk_in_auto default."""
