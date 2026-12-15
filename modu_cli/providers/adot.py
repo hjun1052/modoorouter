@@ -5,7 +5,9 @@ from __future__ import annotations
 import base64
 import http.cookiejar
 import json
+import mimetypes
 import os
+import secrets
 import threading
 import time
 import urllib.error
@@ -27,6 +29,31 @@ from . import (
 
 ADOT_BASE_URL = "https://all.adot.ai"
 ADOT_DEFAULT_AGENT = "b2c_core_agent"
+
+
+def _encode_multipart(
+    fields: Dict[str, str],
+    files: List[Tuple[str, str, bytes, str]],
+) -> Tuple[bytes, str]:
+    """Pure-stdlib multipart/form-data encoder."""
+    boundary = f"----ModooRouter{secrets.token_hex(12)}"
+    buf = bytearray()
+    for name, val in fields.items():
+        buf.extend(f"--{boundary}\r\n".encode("ascii"))
+        buf.extend(f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode("utf-8"))
+        buf.extend(str(val).encode("utf-8"))
+        buf.extend(b"\r\n")
+    for field_name, filename, data, content_type in files:
+        safe_name = filename.replace('"', "_")
+        buf.extend(f"--{boundary}\r\n".encode("ascii"))
+        buf.extend(
+            f'Content-Disposition: form-data; name="{field_name}"; filename="{safe_name}"\r\n'.encode("utf-8")
+        )
+        buf.extend(f"Content-Type: {content_type}\r\n\r\n".encode("ascii"))
+        buf.extend(data)
+        buf.extend(b"\r\n")
+    buf.extend(f"--{boundary}--\r\n".encode("ascii"))
+    return bytes(buf), f"multipart/form-data; boundary={boundary}"
 
 
 def _generate_uuidv7() -> str:
@@ -156,6 +183,7 @@ class AdotProvider:
         agent_id: str = ADOT_DEFAULT_AGENT,
         on_delta: Optional[Callable[[str], None]] = None,
         on_status: Optional[Callable[[str], None]] = None,
+        attachments: Optional[List[Dict[str, Any]]] = None,
     ) -> ChatResponse:
         t0 = time.monotonic()
         me = self.ensure_session()
@@ -167,12 +195,56 @@ class AdotProvider:
             if not cid:
                 raise ModuAPIError(f"에이닷올 대화 생성 실패: {conv}", provider="adot")
 
+        content_parts: List[Dict[str, Any]] = []
+        if prompt:
+            content_parts.append({"type": "text", "text": prompt})
+        if attachments:
+            uploaded_meta: List[Dict[str, Any]] = []
+            file_ids: List[str] = []
+            for att in attachments:
+                raw_bytes = att.get("data")
+                fname = str(att.get("filename") or "file.bin")
+                mime = str(att.get("mime_type") or mimetypes.guess_type(fname)[0] or "application/octet-stream")
+                if raw_bytes is None and att.get("path"):
+                    p = Path(str(att["path"]))
+                    raw_bytes = p.read_bytes()
+                    fname = p.name
+                    mime = mimetypes.guess_type(fname)[0] or mime
+                if not isinstance(raw_bytes, (bytes, bytearray)):
+                    continue
+                up = self.upload_drive_file(bytes(raw_bytes), filename=fname, mime_type=mime, agent_id=agent_id)
+                fid = str(up.get("drive_file_id") or up.get("fileId") or up.get("id") or "")
+                if fid:
+                    file_ids.append(fid)
+                    uploaded_meta.append({
+                        "drive_file_id": fid,
+                        "file_name": fname,
+                        "mime_type": mime,
+                        "size": len(raw_bytes),
+                    })
+            if file_ids:
+                comp = self.complete_uploads(cid, file_ids, query=prompt)
+                search_map = {
+                    str(r.get("fileId") or ""): str(r.get("searchFileId") or "")
+                    for r in (comp.get("results") or [])
+                    if isinstance(r, dict) and r.get("searchFileId")
+                }
+                for m in uploaded_meta:
+                    sfid = search_map.get(m["drive_file_id"])
+                    if sfid:
+                        m["search_file_id"] = sfid
+                content_parts.append({
+                    "type": "json",
+                    "template_id": "user_attachment",
+                    "json": {"action": "attachment.v1", "payload": {"files": uploaded_meta}},
+                })
+
         dialog_id = _generate_uuidv7()
         payload = {
             "dialog_id": dialog_id,
             "metadata": {"conversation_id": cid, "agent_id": agent_id},
             "context": {"client": {"channel": "web"}, "member": {"is_guest": is_guest}},
-            "message": {"role": "user", "content": [{"type": "text", "text": prompt}]},
+            "message": {"role": "user", "content": content_parts or [{"type": "text", "text": prompt}]},
         }
         body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         stream_url = f"{self.base_url}/api/v1/events?{urllib.parse.urlencode({'agent_id': agent_id})}"
@@ -377,4 +449,213 @@ class AdotProvider:
             "text": resp.text,
             "latency_ms": resp.latency_ms,
             "images": out_images,
+        }
+
+    # --- Native Drive Upload (Vision JPG/PNG + PDF/DOCX/HWP/HWPX) ---
+
+    def upload_drive_file(
+        self,
+        data: bytes,
+        filename: str,
+        mime_type: str = "application/octet-stream",
+        agent_id: str = ADOT_DEFAULT_AGENT,
+    ) -> Dict[str, Any]:
+        self.ensure_session()
+        body_bytes, ctype = _encode_multipart(
+            {"agentId": agent_id},
+            [("files", filename, data, mime_type)],
+        )
+        headers = self._headers("application/json")
+        headers["Content-Type"] = ctype
+        req = urllib.request.Request(
+            f"{self.base_url}/api/v1/drive/files",
+            data=body_bytes,
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with self._opener.open(req, timeout=self.timeout) as resp:
+                raw = json.loads(resp.read().decode("utf-8", errors="replace"))
+                item = raw.get("data") if isinstance(raw, dict) else raw
+                if isinstance(item, list) and item:
+                    item = item[0]
+                if not isinstance(item, dict):
+                    raise ModuAPIError(f"에이닷올 파일 업로드 응답 오류: {raw}", provider="adot")
+                return item
+        except urllib.error.HTTPError as exc:
+            try:
+                raise ModuAPIError(
+                    f"에이닷올 파일 업로드 실패 (HTTP {exc.code})",
+                    provider="adot",
+                    status=exc.code,
+                ) from exc
+            finally:
+                try:
+                    exc.close()
+                except Exception:
+                    pass
+
+    def complete_uploads(
+        self,
+        conversation_id: str,
+        file_ids: List[str],
+        query: str = "",
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"conversationId": conversation_id, "fileIds": file_ids}
+        if query:
+            payload["query"] = query
+        raw = self._req_json("POST", "/api/v1/drive/api/uploads/complete", body=payload)
+        data = raw.get("data") if isinstance(raw, dict) else None
+        return data if isinstance(data, dict) else (raw if isinstance(raw, dict) else {})
+
+    def cancel_event(self, dialog_id: str, agent_id: str = ADOT_DEFAULT_AGENT) -> bool:
+        qs = urllib.parse.urlencode({"agent_id": agent_id})
+        try:
+            self._req_json("POST", f"/api/v1/events/{urllib.parse.quote(dialog_id, safe='')}/cancel?{qs}")
+            return True
+        except Exception:
+            return False
+
+    # --- Episodic Memory & Persona Controls ---
+
+    def get_settings(self) -> Dict[str, Any]:
+        me = self.ensure_session()
+        if not me.get("authenticated"):
+            raise ModuAPIError("에이닷올 설정 조회는 로그인이 필요합니다.", provider="adot", status=401)
+        raw = self._req_json("GET", "/api/apollo-api/userProfile/settings")
+        return raw.get("data") if isinstance(raw, dict) and isinstance(raw.get("data"), dict) else raw
+
+    def set_episodic_memory(self, enabled: bool) -> Dict[str, Any]:
+        me = self.ensure_session()
+        if not me.get("authenticated"):
+            raise ModuAPIError("에이닷올 장기 기억 설정은 로그인이 필요합니다.", provider="adot", status=401)
+        return self._req_json(
+            "PUT",
+            "/api/apollo-api/userProfile/setting/episodic-memory",
+            body={"episodicMemory": bool(enabled)},
+        )
+
+    def list_personas(self) -> Any:
+        me = self.ensure_session()
+        if not me.get("authenticated"):
+            raise ModuAPIError("에이닷올 페르소나 조회는 로그인이 필요합니다.", provider="adot", status=401)
+        try:
+            return self._req_json("GET", "/api/user-profile/v1/personas/mdn-persona/list")
+        except ModuAPIError:
+            return self._req_json("GET", "/api/user-profile/v1/personas/mdn-persona")
+
+    # --- Free Korean Audio STT via Adot Note (/api/note) ---
+
+    def get_note_quota(self) -> Dict[str, Any]:
+        me = self.ensure_session()
+        if not me.get("authenticated"):
+            raise ModuAPIError("에이닷 노트 할당량 조회는 로그인이 필요합니다.", provider="adot", status=401)
+        raw = self._req_json("GET", "/api/note/v1/user/quota")
+        return raw.get("data") if isinstance(raw, dict) and isinstance(raw.get("data"), dict) else raw
+
+    def transcribe_audio(
+        self,
+        audio_bytes: bytes,
+        filename: str = "audio.mp3",
+        duration_ms: int = 0,
+        report_type: str = "SUMMARY",
+    ) -> Dict[str, Any]:
+        """Transcribe Korean audio via SKT Adot Note free STT pipeline."""
+        me = self.ensure_session()
+        if not me.get("authenticated"):
+            raise ModuAPIError(
+                "에이닷올 무료 음성인식(STT)은 로그인이 필요합니다. `mor setup` 또는 `mor auth adot`으로 로그인해 주세요.",
+                provider="adot",
+                status=401,
+            )
+        t0 = time.monotonic()
+        # 1. Create note
+        note_resp = self._req_json("POST", "/api/note/v1/notes", body={"title": Path(filename).stem or "음성 전사"})
+        note_data = note_resp.get("data") if isinstance(note_resp, dict) else note_resp
+        note_id = str((note_data or {}).get("noteId") or (note_data or {}).get("id") or "")
+        if not note_id:
+            raise ModuAPIError(f"에이닷 노트 생성 실패: {note_resp}", provider="adot")
+
+        # 2. Request signed audio upload URL & PUT bytes
+        up_resp = self._req_json(
+            "POST",
+            "/api/note/v1/files/upload/signed-url",
+            body={"noteId": note_id, "fileType": "audio"},
+        )
+        up_data = up_resp.get("data") if isinstance(up_resp, dict) else up_resp
+        signed_url = str((up_data or {}).get("signedUrl") or "")
+        file_id = str((up_data or {}).get("fileId") or (up_data or {}).get("id") or note_id)
+        if not signed_url:
+            raise ModuAPIError(f"에이닷 노트 업로드 URL 발급 실패: {up_resp}", provider="adot")
+
+        mime = mimetypes.guess_type(filename)[0] or "audio/mpeg"
+        put_req = urllib.request.Request(
+            signed_url,
+            data=audio_bytes,
+            headers={"Content-Type": mime},
+            method="PUT",
+        )
+        try:
+            with urllib.request.urlopen(put_req, timeout=self.timeout) as put_resp:
+                put_resp.read()
+        except Exception as exc:
+            raise ModuAPIError(f"에이닷 노트 오디오 업로드 실패: {exc}", provider="adot") from exc
+
+        # 3. Stream STT transcription
+        stt_payload = json.dumps({
+            "fileId": file_id,
+            "noteId": note_id,
+            "durationMs": int(duration_ms or 0),
+            "reportType": report_type,
+        }).encode("utf-8")
+        stt_req = urllib.request.Request(
+            f"{self.base_url}/api/note/v1/files/stt/stream",
+            data=stt_payload,
+            headers=self._headers("text/event-stream", json_body=True),
+            method="POST",
+        )
+        chunks: List[str] = []
+        try:
+            with self._opener.open(stt_req, timeout=max(self.timeout, 120.0)) as resp:
+                for raw in resp:
+                    line = raw.decode("utf-8", errors="replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if data_str in ('"[DONE]"', '"[QUIET_DONE]"', "[DONE]"):
+                        break
+                    if not data_str.startswith("{"):
+                        continue
+                    try:
+                        obj = json.loads(data_str)
+                    except json.JSONDecodeError:
+                        continue
+                    if obj.get("state") not in (None, 200):
+                        continue
+                    choices = (obj.get("res") or {}).get("choices") or obj.get("choices") or []
+                    if choices and isinstance(choices[0], dict):
+                        delta = choices[0].get("delta")
+                        if isinstance(delta, str):
+                            chunks.append(delta)
+                        elif isinstance(delta, dict) and delta.get("content"):
+                            chunks.append(str(delta["content"]))
+        except urllib.error.HTTPError as exc:
+            try:
+                raise ModuAPIError(
+                    f"에이닷 노트 STT 스트림 오류 (HTTP {exc.code})",
+                    provider="adot",
+                    status=exc.code,
+                ) from exc
+            finally:
+                try:
+                    exc.close()
+                except Exception:
+                    pass
+
+        return {
+            "provider": "adot",
+            "model": "skt/adot-stt",
+            "note_id": note_id,
+            "text": "".join(chunks).strip(),
+            "latency_ms": int((time.monotonic() - t0) * 1000),
         }

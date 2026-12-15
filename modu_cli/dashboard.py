@@ -325,6 +325,7 @@ _PAGE = r"""<!doctype html>
               <label><input type="radio" name="voice" value="leila" />레일라<span class="small sub">중년 여성, 차분함</span></label>
               <label><input type="radio" name="voice" value="lucas" />루카스<span class="small sub">청년 남성, 부드러움</span></label>
               <label><input type="radio" name="voice" value="mathias" />마티아스<span class="small sub">중년 남성, 부드러움</span></label>
+              <label><input type="radio" name="voice" value="nana_ai" />나나 AI<span class="small sub">카카오 뉴톤 Deep (로그인)</span></label>
             </fieldset>
             <label class="label" for="tts-input">읽을 문장</label>
             <textarea class="field" id="tts-input" rows="4">안녕하세요. 모두라우터로 만든 한국어 음성입니다.</textarea>

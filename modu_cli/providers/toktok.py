@@ -133,8 +133,131 @@ class ToktokProvider:
     def list_schedules(self) -> Any:
         return self._aoa_req("GET", "/api/v1/send-schedules")
 
+    def create_schedule(self, payload: Dict[str, Any]) -> Any:
+        return self._aoa_req("POST", "/api/v1/send-schedules", body=payload)
+
+    def update_schedule(self, schedule_id: str, payload: Dict[str, Any]) -> Any:
+        sid = urllib.parse.quote(str(schedule_id).strip(), safe="")
+        return self._aoa_req("PATCH", f"/api/v1/send-schedules/{sid}", body=payload)
+
+    def delete_schedule(self, schedule_id: str) -> Any:
+        sid = urllib.parse.quote(str(schedule_id).strip(), safe="")
+        return self._aoa_req("DELETE", f"/api/v1/send-schedules/{sid}")
+
+    def pause_schedule(self, schedule_id: str) -> Any:
+        sid = urllib.parse.quote(str(schedule_id).strip(), safe="")
+        return self._aoa_req("POST", f"/api/v1/send-schedules/{sid}/pause")
+
+    def resume_schedule(self, schedule_id: str) -> Any:
+        sid = urllib.parse.quote(str(schedule_id).strip(), safe="")
+        return self._aoa_req("POST", f"/api/v1/send-schedules/{sid}/resume")
+
+    def run_schedule(self, schedule_id: str) -> Any:
+        sid = urllib.parse.quote(str(schedule_id).strip(), safe="")
+        return self._aoa_req("POST", f"/api/v1/send-schedules/{sid}/run")
+
     def list_memories(self) -> Any:
         return self._aoa_req("GET", "/api/v1/memories")
+
+    def save_memory(self, memory_type: str, value: Any) -> Any:
+        mt = urllib.parse.quote(str(memory_type).strip(), safe="")
+        return self._aoa_req("PUT", f"/api/v1/memories/{mt}", body={"value": value})
+
+    def delete_memory(self, memory_type: str) -> Any:
+        mt = urllib.parse.quote(str(memory_type).strip(), safe="")
+        return self._aoa_req("DELETE", f"/api/v1/memories/{mt}")
+
+    def text_to_speech_bytes(self, text: str, voice: str = "nana_ai", speed: float = 1.0) -> bytes:
+        """Synthesize Korean speech via Kakao Newtone Deep TTS (/v2/ai/newtone-synthesize)."""
+        from xml.sax.saxutils import escape as xml_escape
+
+        if not self.has_cookies():
+            raise ModuAPIError(
+                "카카오 뉴톤 TTS는 톡톡박사 카카오 쿠키가 필요합니다. `mor setup`으로 로그인해 주세요.",
+                provider="talktalk",
+                status=401,
+            )
+        clean = xml_escape((text or "").strip())
+        if not clean:
+            raise ModuAPIError("변환할 텍스트가 비어 있습니다.", provider="talktalk", status=400)
+        vname = (voice or "nana_ai").strip()
+        if vname in ("kakao", "talktalk", "nana"):
+            vname = "nana_ai"
+        inner = clean
+        if abs(float(speed) - 1.0) > 0.05:
+            rate = max(0.5, min(2.0, float(speed)))
+            inner = f'<prosody rate="{rate:.2f}">{clean}</prosody>'
+        ssml = f'<speak><voice name="{xml_escape(vname)}">{inner}</voice></speak>'.encode("utf-8")
+        req = urllib.request.Request(
+            "https://gubbi-newtone-prod.i.kakao.com/v2/ai/newtone-synthesize",
+            data=ssml,
+            headers={
+                "User-Agent": USER_AGENT,
+                "Origin": self.aoa_url,
+                "Referer": f"{self.aoa_url}/",
+                "Content-Type": "application/xml",
+                "X-TTS-Engine": "grpc-deep",
+            },
+            method="POST",
+        )
+        try:
+            with self._opener.open(req, timeout=self.timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            try:
+                raise ModuAPIError(
+                    f"카카오 뉴톤 TTS 오류 (HTTP {exc.code})",
+                    provider="talktalk",
+                    status=exc.code,
+                ) from exc
+            finally:
+                try:
+                    exc.close()
+                except Exception:
+                    pass
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ModuAPIError(f"카카오 뉴톤 TTS 네트워크 오류: {exc}", provider="talktalk") from exc
+
+    def upload_attachment(self, data: bytes, filename: str, mime_type: str = "image/png") -> Dict[str, Any]:
+        """Upload a file/image via Kakao TalkTalk presigned URL (/v1/attachments/prepare)."""
+        token = self.get_access_token()
+        req = urllib.request.Request(
+            f"{self.chatkit_url}/api/v1/attachments/prepare",
+            data=json.dumps({"filename": filename, "mimeType": mime_type}).encode("utf-8"),
+            headers=self._chatkit_headers(token),
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                prep = json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            try:
+                raise ModuAPIError(
+                    f"톡톡박사 파일 업로드 준비 실패 (HTTP {exc.code})",
+                    provider="talktalk",
+                    status=exc.code,
+                ) from exc
+            finally:
+                try:
+                    exc.close()
+                except Exception:
+                    pass
+        upload_url = str(prep.get("uploadUrl") or "")
+        if not upload_url:
+            raise ModuAPIError(f"톡톡박사 uploadUrl 누락: {prep}", provider="talktalk")
+        put_req = urllib.request.Request(
+            upload_url,
+            data=data,
+            headers={"Content-Type": mime_type},
+            method="PUT",
+        )
+        with urllib.request.urlopen(put_req, timeout=self.timeout) as pr:
+            pr.read()
+        return {
+            "url": str(prep.get("url") or ""),
+            "kind": str(prep.get("kind") or ""),
+            "expiresAt": prep.get("expiresAt"),
+        }
 
     def _chatkit_headers(self, token: str, accept: str = "application/json") -> Dict[str, str]:
         return {

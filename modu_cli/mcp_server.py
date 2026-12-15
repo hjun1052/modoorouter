@@ -75,6 +75,56 @@ MCP_TOOLS: List[Dict[str, Any]] = [
             "required": ["text", "output_path"],
         },
     },
+    {
+        "name": "modu_generate_image",
+        "description": "로그인한 SKT 에이닷올로 무료 AI 이미지를 생성하고 로컬 파일로 저장합니다.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "prompt": {"type": "string", "description": "생성할 이미지 설명"},
+                "output_path": {"type": "string", "description": "저장할 PNG 파일 경로"},
+                "size": {"type": "string", "default": "1024x1024"},
+            },
+            "required": ["prompt", "output_path"],
+        },
+    },
+    {
+        "name": "modu_transcribe_audio",
+        "description": "로그인한 SKT 에이닷 노트로 오디오 파일을 무료 한국어 음성인식(STT) 전사합니다.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "audio_path": {"type": "string", "description": "전사할 로컬 오디오 파일 경로"},
+            },
+            "required": ["audio_path"],
+        },
+    },
+    {
+        "name": "modu_manage_schedule",
+        "description": "카카오 톡톡박사 예약 브리핑을 조회/생성/일시정지/재개/즉시실행/삭제합니다.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "create", "pause", "resume", "run", "delete"]},
+                "schedule_id": {"type": "string"},
+                "payload": {"type": "object"},
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        "name": "modu_manage_memory",
+        "description": "카카오 톡톡박사 장기 메모리를 조회/저장/삭제합니다.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "save", "delete"]},
+                "memory_type": {"type": "string"},
+                "value": {},
+            },
+            "required": ["action"],
+        },
+    },
 ]
 
 
@@ -181,11 +231,66 @@ class ModuMCPServer:
                 raise ValueError("'text' and 'output_path' are required.")
             voice = str(args.get("voice") or "mina")
             speed = float(args.get("speed") or 1.0)
-            mp3 = self.router.eeum.text_to_speech_bytes(text, voice=voice, speed=speed)
+            if voice.lower() in ("nana_ai", "nana", "kakao", "talktalk"):
+                mp3 = self.router.talktalk.text_to_speech_bytes(text, voice=voice, speed=speed)
+            else:
+                mp3 = self.router.eeum.text_to_speech_bytes(text, voice=voice, speed=speed)
             dest = Path(out_path).expanduser()
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(mp3)
             return json.dumps({"saved_path": str(dest), "bytes": len(mp3), "voice": voice}, ensure_ascii=False, indent=2)
+        if name == "modu_generate_image":
+            import base64
+
+            prompt = str(args.get("prompt") or "").strip()
+            out_path = str(args.get("output_path") or "").strip()
+            if not prompt or not out_path:
+                raise ValueError("'prompt' and 'output_path' are required.")
+            res = self.router.generate_image(prompt, size=str(args.get("size") or "1024x1024"))
+            img = (res.get("images") or [None])[0]
+            if not img:
+                raise ValueError("No image returned.")
+            dest = Path(out_path).expanduser()
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            raw = base64.b64decode(img["b64_json"])
+            dest.write_bytes(raw)
+            return json.dumps({"saved_path": str(dest), "bytes": len(raw), "provider": "adot", "text": res.get("text", "")}, ensure_ascii=False, indent=2)
+        if name == "modu_transcribe_audio":
+            ap = Path(str(args.get("audio_path") or "")).expanduser()
+            if not ap.is_file():
+                raise ValueError(f"Audio file not found: {ap}")
+            res = self.router.transcribe_audio(ap.read_bytes(), filename=ap.name)
+            return json.dumps(res, ensure_ascii=False, indent=2)
+        if name == "modu_manage_schedule":
+            act = str(args.get("action") or "list").lower()
+            sid = str(args.get("schedule_id") or "").strip()
+            if act == "list":
+                out_obj = self.router.talktalk.list_schedules()
+            elif act == "create":
+                out_obj = self.router.talktalk.create_schedule(args.get("payload") or {})
+            elif act in ("pause", "resume", "run", "delete"):
+                if not sid:
+                    raise ValueError("'schedule_id' is required.")
+                out_obj = getattr(self.router.talktalk, f"{act}_schedule")(sid)
+            else:
+                raise ValueError(f"Unknown schedule action: {act}")
+            return json.dumps(out_obj, ensure_ascii=False, indent=2)
+        if name == "modu_manage_memory":
+            act = str(args.get("action") or "list").lower()
+            mtype = str(args.get("memory_type") or "").strip()
+            if act == "list":
+                out_obj = self.router.talktalk.list_memories()
+            elif act == "save":
+                if not mtype:
+                    raise ValueError("'memory_type' is required.")
+                out_obj = self.router.talktalk.save_memory(mtype, args.get("value"))
+            elif act == "delete":
+                if not mtype:
+                    raise ValueError("'memory_type' is required.")
+                out_obj = self.router.talktalk.delete_memory(mtype)
+            else:
+                raise ValueError(f"Unknown memory action: {act}")
+            return json.dumps(out_obj, ensure_ascii=False, indent=2)
         raise ValueError(f"Unknown tool: {name}")
 
     def serve_stdio(self, in_stream: Any = None, out_stream: Any = None) -> int:

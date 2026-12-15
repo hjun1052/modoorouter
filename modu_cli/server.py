@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -12,6 +14,7 @@ import shutil
 import threading
 import time
 import urllib.parse
+import urllib.request
 import uuid
 from collections import OrderedDict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -211,6 +214,75 @@ def _messages_prefix_key(messages: Sequence[Dict[str, Any]], scope: str = "auto"
         return ""
     raw = json.dumps({"scope": scope, "m": canon}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()[:32]
+
+
+def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Extract OpenAI Vision image_url parts (data: URI or http(s) URL) into native attachments."""
+    out: List[Dict[str, Any]] = []
+    for idx, m in enumerate(messages):
+        content = m.get("content")
+        if not isinstance(content, list):
+            continue
+        for p_idx, part in enumerate(content):
+            if not isinstance(part, dict) or part.get("type") != "image_url":
+                continue
+            iu = part.get("image_url")
+            url = str(iu.get("url") if isinstance(iu, dict) else (iu or "")).strip()
+            if not url:
+                continue
+            if url.startswith("data:") and ";base64," in url:
+                header, b64 = url.split(";base64,", 1)
+                mime = header[5:].strip() or "image/png"
+                ext = mimetypes.guess_extension(mime) or ".png"
+                try:
+                    out.append({"filename": f"vision_{idx}_{p_idx}{ext}", "mime_type": mime, "data": base64.b64decode(b64)})
+                except Exception:
+                    continue
+            elif url.startswith(("http://", "https://")):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": "ModooRouter/0.5"})
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        raw = resp.read(20 * 1024 * 1024)
+                        mime = str(resp.headers.get("Content-Type") or "image/png").split(";")[0].strip()
+                    ext = mimetypes.guess_extension(mime) or ".png"
+                    out.append({"filename": f"vision_{idx}_{p_idx}{ext}", "mime_type": mime, "data": raw})
+                except Exception:
+                    continue
+    return out
+
+
+def _parse_multipart_form(body: bytes, content_type: str) -> Tuple[Dict[str, str], Dict[str, Tuple[str, bytes, str]]]:
+    """Pure-stdlib multipart/form-data parser for /v1/audio/transcriptions."""
+    m = re.search(r'boundary=(?:"([^"]+)"|([^\s;]+))', content_type or "", re.IGNORECASE)
+    if not m:
+        return {}, {}
+    boundary = (m.group(1) or m.group(2)).encode("latin-1")
+    delim = b"--" + boundary
+    fields: Dict[str, str] = {}
+    files: Dict[str, Tuple[str, bytes, str]] = {}
+    for part in body.split(delim)[1:]:
+        if part.startswith(b"--"):
+            break
+        part = part.lstrip(b"\r\n")
+        sep = part.find(b"\r\n\r\n")
+        if sep < 0:
+            continue
+        hdr_raw = part[:sep].decode("utf-8", errors="replace")
+        payload = part[sep + 4 :]
+        if payload.endswith(b"\r\n"):
+            payload = payload[:-2]
+        name_m = re.search(r'name="([^"]+)"', hdr_raw)
+        if not name_m:
+            continue
+        field_name = name_m.group(1)
+        fn_m = re.search(r'filename="([^"]*)"', hdr_raw)
+        if fn_m:
+            ct_m = re.search(r"Content-Type:\s*([^\r\n]+)", hdr_raw, re.IGNORECASE)
+            ct = ct_m.group(1).strip() if ct_m else "application/octet-stream"
+            files[field_name] = (fn_m.group(1) or "audio.mp3", payload, ct)
+        else:
+            fields[field_name] = payload.decode("utf-8", errors="replace")
+    return fields, files
 
 
 def build_prompt(
@@ -590,6 +662,42 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             except ModuAPIError as exc:
                 self._err(exc.status or 502, str(exc))
             return
+        if path in ("/v1/schedules", "/schedules"):
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            try:
+                self._send_json(200, {"provider": "talktalk", "data": router.talktalk.list_schedules()})
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
+            return
+        if path in ("/v1/memories", "/memories"):
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            try:
+                self._send_json(200, {"provider": "talktalk", "data": router.talktalk.list_memories()})
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
+            return
+        if path in ("/v1/adot/settings", "/adot/settings"):
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            try:
+                self._send_json(200, {"provider": "adot", "data": router.adot.get_settings()})
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
+            return
+        if path in ("/v1/adot/personas", "/adot/personas"):
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            try:
+                self._send_json(200, {"provider": "adot", "data": router.adot.list_personas()})
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
+            return
         self._err(404, f"Unknown endpoint: {path}", "invalid_request_error")
 
     def _parse_routing_options(self, body: Dict[str, Any]) -> Tuple[str, str, Optional[List[str]], Optional[List[str]], bool]:
@@ -787,8 +895,11 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             extra=extra,
         )
 
-    def do_POST(self) -> None:
+    def do_PUT(self) -> None:
         if not self._auth_ok():
+            return
+        if not self._is_loopback_client():
+            self._err(403, "Localhost only.", "invalid_request_error")
             return
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         body = self._read_json()
@@ -796,6 +907,129 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             return
         srv: ModuGatewayServer = self.server  # type: ignore[assignment]
         router = srv.get_router()
+        if path.startswith("/v1/memories/") or path.startswith("/memories/"):
+            mtype = urllib.parse.unquote(path.split("/memories/", 1)[1]).strip()
+            try:
+                res = router.talktalk.save_memory(mtype, body.get("value"))
+                self._send_json(200, {"ok": True, "provider": "talktalk", "type": mtype, "data": res})
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
+            return
+        if path in ("/v1/adot/episodic-memory", "/adot/episodic-memory"):
+            try:
+                res = router.adot.set_episodic_memory(bool(body.get("enabled", True)))
+                self._send_json(200, {"ok": True, "provider": "adot", "data": res})
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
+            return
+        self._err(404, f"Unknown endpoint: {path}", "invalid_request_error")
+
+    def do_DELETE(self) -> None:
+        if not self._auth_ok():
+            return
+        if not self._is_loopback_client():
+            self._err(403, "Localhost only.", "invalid_request_error")
+            return
+        path = self.path.split("?", 1)[0].rstrip("/") or "/"
+        srv: ModuGatewayServer = self.server  # type: ignore[assignment]
+        router = srv.get_router()
+        if path.startswith("/v1/schedules/") or path.startswith("/schedules/"):
+            sid = urllib.parse.unquote(path.split("/schedules/", 1)[1]).strip()
+            try:
+                res = router.talktalk.delete_schedule(sid)
+                self._send_json(200, {"ok": True, "provider": "talktalk", "id": sid, "data": res})
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
+            return
+        if path.startswith("/v1/memories/") or path.startswith("/memories/"):
+            mtype = urllib.parse.unquote(path.split("/memories/", 1)[1]).strip()
+            try:
+                res = router.talktalk.delete_memory(mtype)
+                self._send_json(200, {"ok": True, "provider": "talktalk", "type": mtype, "data": res})
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
+            return
+        self._err(404, f"Unknown endpoint: {path}", "invalid_request_error")
+
+    def do_POST(self) -> None:
+        if not self._auth_ok():
+            return
+        path = self.path.split("?", 1)[0].rstrip("/") or "/"
+        srv: ModuGatewayServer = self.server  # type: ignore[assignment]
+        router = srv.get_router()
+
+        # OpenAI Whisper-compatible STT endpoint (accepts multipart/form-data OR JSON audio_base64)
+        if path in ("/v1/audio/transcriptions", "/audio/transcriptions"):
+            t0 = time.monotonic()
+            ctype = self.headers.get("Content-Type") or ""
+            length = int(self.headers.get("Content-Length") or "0")
+            if length <= 0 or length > 60 * 1024 * 1024:
+                self._err(400, "Audio payload missing or too large (max 60MB).", "invalid_request_error")
+                return
+            raw_body = self.rfile.read(length)
+            audio_bytes = b""
+            filename = "audio.mp3"
+            resp_fmt = "json"
+            duration_ms = 0
+            if "multipart/form-data" in ctype.lower():
+                fields, files = _parse_multipart_form(raw_body, ctype)
+                resp_fmt = str(fields.get("response_format") or "json").lower()
+                duration_ms = int(fields.get("duration_ms") or "0") if str(fields.get("duration_ms") or "").isdigit() else 0
+                finfo = files.get("file") or (next(iter(files.values())) if files else None)
+                if finfo:
+                    filename, audio_bytes, _ = finfo
+            else:
+                try:
+                    jbody = json.loads(raw_body.decode("utf-8"))
+                except Exception:
+                    self._err(400, "Invalid multipart or JSON body.", "invalid_request_error")
+                    return
+                b64 = str(jbody.get("audio_base64") or "")
+                filename = str(jbody.get("filename") or "audio.mp3")
+                resp_fmt = str(jbody.get("response_format") or "json").lower()
+                duration_ms = int(jbody.get("duration_ms") or 0)
+                if b64:
+                    audio_bytes = base64.b64decode(b64)
+            if not audio_bytes:
+                self._err(400, "'file' (multipart) or 'audio_base64' is required.", "invalid_request_error")
+                return
+            try:
+                result = router.transcribe_audio(audio_bytes, filename=filename, duration_ms=duration_ms)
+            except ModuAPIError as exc:
+                srv.record_activity(
+                    endpoint="/v1/audio/transcriptions",
+                    model="skt/adot-stt",
+                    provider="adot",
+                    status=exc.status or 502,
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    prompt_preview=filename,
+                    error=str(exc),
+                )
+                self._err(exc.status or 502, str(exc))
+                return
+            srv.record_activity(
+                endpoint="/v1/audio/transcriptions",
+                model="skt/adot-stt",
+                provider="adot",
+                status=200,
+                latency_ms=int((time.monotonic() - t0) * 1000),
+                prompt_preview=filename,
+            )
+            if resp_fmt == "text":
+                raw_txt = (result.get("text") or "").encode("utf-8")
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw_txt)))
+                self.end_headers()
+                self.wfile.write(raw_txt)
+            else:
+                self._send_json(200, result)
+            return
+
+        body = self._read_json()
+        if body is None:
+            return
 
         if path in ("/v1/audio/speech", "/audio/speech"):
             t0 = time.monotonic()
@@ -803,17 +1037,32 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             if not text:
                 self._err(400, "'input' is required.", "invalid_request_error")
                 return
+            req_model = str(body.get("model") or "tts-1")
+            req_voice = str(body.get("voice") or "mina")
+            use_kakao_tts = (
+                req_voice.lower() in ("nana_ai", "nana", "kakao", "talktalk")
+                or "newtone" in req_model.lower()
+                or "kakao" in req_model.lower()
+            )
+            tts_prov = "talktalk" if use_kakao_tts else "eeum"
             try:
-                mp3 = router.eeum.text_to_speech_bytes(
-                    text,
-                    voice=str(body.get("voice") or "mina"),
-                    speed=float(body.get("speed") or 1.0),
-                )
+                if use_kakao_tts:
+                    mp3 = router.talktalk.text_to_speech_bytes(
+                        text,
+                        voice=req_voice,
+                        speed=float(body.get("speed") or 1.0),
+                    )
+                else:
+                    mp3 = router.eeum.text_to_speech_bytes(
+                        text,
+                        voice=req_voice,
+                        speed=float(body.get("speed") or 1.0),
+                    )
             except ModuAPIError as exc:
                 srv.record_activity(
                     endpoint="/v1/audio/speech",
-                    model=str(body.get("model") or "tts-1"),
-                    provider="eeum",
+                    model=req_model,
+                    provider=tts_prov,
                     status=exc.status or 502,
                     latency_ms=int((time.monotonic() - t0) * 1000),
                     prompt_preview=text,
@@ -823,8 +1072,8 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 return
             srv.record_activity(
                 endpoint="/v1/audio/speech",
-                model=str(body.get("model") or "tts-1"),
-                provider="eeum",
+                model=req_model,
+                provider=tts_prov,
                 status=200,
                 latency_ms=int((time.monotonic() - t0) * 1000),
                 prompt_preview=text,
@@ -838,6 +1087,30 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 self.wfile.write(mp3)
             except (BrokenPipeError, ConnectionResetError):
                 pass
+            return
+
+        if path in ("/v1/schedules", "/schedules"):
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            try:
+                self._send_json(201, {"ok": True, "provider": "talktalk", "data": router.talktalk.create_schedule(body)})
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
+            return
+
+        m_sched = re.match(r"^/(?:v1/)?schedules/([^/]+)/(pause|resume|run)$", path)
+        if m_sched:
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            sid = urllib.parse.unquote(m_sched.group(1))
+            act = m_sched.group(2)
+            try:
+                fn = getattr(router.talktalk, f"{act}_schedule")
+                self._send_json(200, {"ok": True, "provider": "talktalk", "id": sid, "action": act, "data": fn(sid)})
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
             return
 
         if path in ("/v1/images/generations", "/images/generations"):
@@ -1059,6 +1332,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 if orig_provider != "auto":
                     srv.remember_prefix_session(_messages_prefix_key(next_msgs, scope="auto"), res_provider, res_cid)
 
+        vision_attachments = _extract_vision_attachments(messages)
         if not stream:
             try:
                 res = router.chat(
@@ -1070,6 +1344,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     models=models_list,
                     fallback_order=order_override,
                     allow_fallbacks=allow_fallbacks,
+                    attachments=vision_attachments or None,
                 )
             except ModuAPIError as exc:
                 if session_reused and conv_id:

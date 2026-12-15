@@ -50,6 +50,7 @@ SUBCOMMANDS = {
     "models",
     "trend",
     "tts",
+    "stt",
     "image",
     "schedules",
     "memories",
@@ -137,6 +138,23 @@ def _play_audio(path: Path) -> None:
         subprocess.run(["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", str(path)], check=False)
 
 
+NATIVE_BINARY_EXTS = {".jpg", ".jpeg", ".png", ".pdf", ".doc", ".docx", ".hwp", ".hwpx"}
+
+
+def _split_attachments(file_paths: Sequence[str]) -> tuple:
+    text_files: List[str] = []
+    binary_atts: List[dict] = []
+    for raw in file_paths:
+        p = Path(raw).expanduser()
+        if not p.is_file():
+            raise ModuAPIError(f"첨부 파일을 찾을 수 없습니다: {p}")
+        if p.suffix.lower() in NATIVE_BINARY_EXTS:
+            binary_atts.append({"path": str(p), "filename": p.name})
+        else:
+            text_files.append(str(p))
+    return text_files, binary_atts
+
+
 def _attach_files(prompt: str, file_paths: Sequence[str], system_prompt: Optional[str] = None) -> str:
     parts: List[str] = []
     if system_prompt and system_prompt.strip():
@@ -166,6 +184,7 @@ def _run_turn(
     fallback_order: Optional[Sequence[str]] = None,
     as_json: bool = False,
     show_progress: bool = True,
+    attachments: Optional[List[dict]] = None,
 ) -> tuple:
     streamed = False
 
@@ -190,6 +209,7 @@ def _run_turn(
         fallback_order=fallback_order,
         on_delta=on_delta,
         on_status=on_status,
+        attachments=attachments,
     )
 
     if as_json:
@@ -863,12 +883,16 @@ def _handle_tts(router: ProviderRouter, rest: List[str]) -> int:
     if ns.list_voices:
         for k, v in TTS_VOICES.items():
             print(f"  {k:10s}  {v['name']:10s}  {v['description']}")
+        print(f"  {'nana_ai':10s}  {'나나 AI':10s}  카카오 뉴톤 Deep TTS (톡톡박사 로그인 필요)")
         return 0
     text = " ".join(ns.text).strip() or (sys.stdin.read().strip() if not sys.stdin.isatty() else "")
     if not text:
         print("합성할 텍스트를 입력하세요.", file=sys.stderr)
         return 1
-    mp3 = router.eeum.text_to_speech_bytes(text, voice=ns.voice, speed=ns.speed)
+    if ns.voice.lower() in ("nana_ai", "nana", "kakao", "talktalk"):
+        mp3 = router.talktalk.text_to_speech_bytes(text, voice=ns.voice, speed=ns.speed)
+    else:
+        mp3 = router.eeum.text_to_speech_bytes(text, voice=ns.voice, speed=ns.speed)
     out = Path(ns.output).expanduser()
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(mp3)
@@ -1094,6 +1118,65 @@ def _handle_mcp(rest: List[str]) -> int:
     return ModuMCPServer().serve_stdio()
 
 
+def _handle_stt(router: ProviderRouter, rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="mor stt", description="SKT 에이닷 노트 무료 한국어 음성인식(STT)")
+    p.add_argument("audio_file", help="전사할 오디오 파일 경로 (mp3, wav, m4a 등)")
+    p.add_argument("--json", dest="as_json", action="store_true")
+    ns = p.parse_args(rest)
+    ap = Path(ns.audio_file).expanduser()
+    if not ap.is_file():
+        print(f"오류: 오디오 파일을 찾을 수 없습니다: {ap}", file=sys.stderr)
+        return 1
+    if not ns.as_json:
+        print(_c("  [adot] 에이닷 노트 무료 한국어 STT 전사 중...", "2", sys.stderr), file=sys.stderr, flush=True)
+    res = router.transcribe_audio(ap.read_bytes(), filename=ap.name)
+    if ns.as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        print(res.get("text") or "")
+    return 0
+
+
+def _handle_schedules(router: ProviderRouter, rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="mor schedules", description="카카오 톡톡박사 예약 브리핑 관리")
+    p.add_argument("action", nargs="?", default="list", choices=["list", "pause", "resume", "run", "delete"])
+    p.add_argument("schedule_id", nargs="?", default=None)
+    ns = p.parse_args(rest)
+    if ns.action == "list":
+        print(json.dumps(router.talktalk.list_schedules(), ensure_ascii=False, indent=2))
+        return 0
+    if not ns.schedule_id:
+        print("오류: schedule_id를 지정해 주세요.", file=sys.stderr)
+        return 1
+    out = getattr(router.talktalk, f"{ns.action}_schedule")(ns.schedule_id)
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _handle_memories(router: ProviderRouter, rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="mor memories", description="카카오 톡톡박사 장기 메모리 관리")
+    p.add_argument("action", nargs="?", default="list", choices=["list", "set", "delete"])
+    p.add_argument("memory_type", nargs="?", default=None)
+    p.add_argument("value", nargs="?", default=None)
+    ns = p.parse_args(rest)
+    if ns.action == "list":
+        print(json.dumps(router.talktalk.list_memories(), ensure_ascii=False, indent=2))
+        return 0
+    if not ns.memory_type:
+        print("오류: memory_type을 지정해 주세요.", file=sys.stderr)
+        return 1
+    if ns.action == "set":
+        val: Any = ns.value
+        try:
+            val = json.loads(ns.value) if ns.value is not None else ""
+        except Exception:
+            pass
+        print(json.dumps(router.talktalk.save_memory(ns.memory_type, val), ensure_ascii=False, indent=2))
+        return 0
+    print(json.dumps(router.talktalk.delete_memory(ns.memory_type), ensure_ascii=False, indent=2))
+    return 0
+
+
 def _handle_image(router: ProviderRouter, rest: List[str]) -> int:
     import base64
 
@@ -1207,14 +1290,14 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return _handle_trend(router, rest)
             if sub == "tts":
                 return _handle_tts(router, rest)
+            if sub == "stt":
+                return _handle_stt(router, rest)
             if sub == "image":
                 return _handle_image(router, rest)
             if sub == "schedules":
-                print(json.dumps(router.talktalk.list_schedules(), ensure_ascii=False, indent=2))
-                return 0
+                return _handle_schedules(router, rest)
             if sub == "memories":
-                print(json.dumps(router.talktalk.list_memories(), ensure_ascii=False, indent=2))
-                return 0
+                return _handle_memories(router, rest)
             if sub == "status":
                 return _handle_status(router, rest)
             if sub == "doctor":
@@ -1289,7 +1372,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             eff_model = ns.model or (router.user_config.get("default_model") if ns.provider == "auto" else None)
             return _run_repl(router, provider=ns.provider, mode=ns.mode, model=eff_model)
 
-        full_prompt = _attach_files(raw_prompt, ns.files, system_prompt=ns.system)
+        text_files, binary_atts = _split_attachments(ns.files)
+        full_prompt = _attach_files(raw_prompt, text_files, system_prompt=ns.system)
         fb_order = [x.strip() for x in ns.fallback.split(",") if x.strip()] if ns.fallback else None
         eff_model = ns.model or (router.user_config.get("default_model") if ns.provider == "auto" else None)
 
@@ -1303,6 +1387,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             fallback_order=fb_order,
             as_json=ns.as_json,
             show_progress=not ns.no_progress,
+            attachments=binary_atts or None,
         )
         return code
     except KeyboardInterrupt:

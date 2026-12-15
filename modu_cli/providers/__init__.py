@@ -104,6 +104,28 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "context_length": 4096,
     },
     {
+        "id": "skt/adot-stt",
+        "aliases": ["adot-stt", "mor/stt", "whisper-1", "gpt-4o-transcribe"],
+        "provider": "adot",
+        "mode": "stt",
+        "owned_by": "skt-adot",
+        "name": "SKT 에이닷 노트 무료 한국어 STT (로그인 필요)",
+        "description": "OpenAI Whisper 호환 무료 한국어 음성인식·회의록 전사 (/v1/audio/transcriptions)",
+        "capabilities": ["stt"],
+        "context_length": 32768,
+    },
+    {
+        "id": "kakao/newtone-tts",
+        "aliases": ["newtone-tts", "kakao-tts", "nana_ai"],
+        "provider": "talktalk",
+        "mode": "tts",
+        "owned_by": "kakao-talktalk",
+        "name": "카카오 뉴톤 Deep TTS (나나 AI)",
+        "description": "카카오 톡톡박사 SSML 기반 무료 한국어 TTS (/v1/audio/speech, voice=nana_ai)",
+        "capabilities": ["tts"],
+        "context_length": 2000,
+    },
+    {
         "id": "daum/eeumcube",
         "aliases": ["eeumcube", "eeum", "daum/eeum"],
         "provider": "eeum",
@@ -703,6 +725,7 @@ class ProviderRouter:
         allow_fallbacks: bool = True,
         on_delta: Optional[Callable[[str], None]] = None,
         on_status: Optional[Callable[[str], None]] = None,
+        attachments: Optional[List[Dict[str, Any]]] = None,
     ) -> ChatResponse:
         # 1) OpenRouter `models: [...]` explicit fallback list
         if models:
@@ -776,10 +799,13 @@ class ProviderRouter:
                 conversation_id=conversation_id,
                 on_delta=on_delta,
                 on_status=on_status,
+                attachments=attachments,
             )
 
         # 5) Auto-fallback chain
         order = self._default_order(order_override)
+        if attachments and "adot" in order:
+            order = ["adot"] + [p for p in order if p != "adot"]
         chain = [(p, eff_mode, canonical_model or "mor/auto") for p in order]
         return self._execute_chain(
             prompt,
@@ -787,6 +813,7 @@ class ProviderRouter:
             conversation_id=conversation_id,
             on_delta=on_delta,
             on_status=on_status,
+            attachments=attachments,
         )
 
     def _execute_chain(
@@ -796,6 +823,7 @@ class ProviderRouter:
         conversation_id: Optional[str] = None,
         on_delta: Optional[Callable[[str], None]] = None,
         on_status: Optional[Callable[[str], None]] = None,
+        attachments: Optional[List[Dict[str, Any]]] = None,
     ) -> ChatResponse:
         attempts: List[Dict[str, Any]] = []
         last_err: Optional[Exception] = None
@@ -820,13 +848,23 @@ class ProviderRouter:
             try:
                 if on_status and idx > 0:
                     on_status(f"이전 프로바이더 실패로 {pname}으로 자동 폴백 중...")
-                res = prov.chat(
-                    prompt,
-                    conversation_id=conversation_id if idx == 0 else None,
-                    mode=pmode,
-                    on_delta=_guarded_delta if on_delta else None,
-                    on_status=on_status,
-                )
+                if pname == "adot" and attachments:
+                    res = prov.chat(
+                        prompt,
+                        conversation_id=conversation_id if idx == 0 else None,
+                        mode=pmode,
+                        on_delta=_guarded_delta if on_delta else None,
+                        on_status=on_status,
+                        attachments=attachments,
+                    )
+                else:
+                    res = prov.chat(
+                        prompt,
+                        conversation_id=conversation_id if idx == 0 else None,
+                        mode=pmode,
+                        on_delta=_guarded_delta if on_delta else None,
+                        on_status=on_status,
+                    )
                 if res.text:
                     self._record_success(pname, res.latency_ms)
                     res.model = mlabel
@@ -890,6 +928,27 @@ class ProviderRouter:
         t0 = time.monotonic()
         try:
             res = self.adot.generate_image(prompt, size=size, on_status=on_status)
+            self._record_success("adot", int((time.monotonic() - t0) * 1000))
+            return res
+        except Exception as exc:
+            self._record_failure("adot", exc)
+            raise
+
+    def transcribe_audio(
+        self,
+        audio_bytes: bytes,
+        filename: str = "audio.mp3",
+        duration_ms: int = 0,
+        report_type: str = "SUMMARY",
+    ) -> Dict[str, Any]:
+        t0 = time.monotonic()
+        try:
+            res = self.adot.transcribe_audio(
+                audio_bytes,
+                filename=filename,
+                duration_ms=duration_ms,
+                report_type=report_type,
+            )
             self._record_success("adot", int((time.monotonic() - t0) * 1000))
             return res
         except Exception as exc:
