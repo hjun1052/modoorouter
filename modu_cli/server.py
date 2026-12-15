@@ -423,7 +423,6 @@ class ModuGatewayServer(ThreadingHTTPServer):
         self._router_factory = router_factory
         self._shared_router: Optional[ProviderRouter] = None if router_factory else ProviderRouter(config_dir=config_dir)
         self._lock = threading.Lock()
-        self._sessions: "OrderedDict[str, Tuple[str, str]]" = OrderedDict()
         self._prefix_sessions: "OrderedDict[str, Tuple[str, str]]" = OrderedDict()
         self._activity: Deque[Dict[str, Any]] = deque(maxlen=MAX_ACTIVITY)
 
@@ -432,24 +431,6 @@ class ModuGatewayServer(ThreadingHTTPServer):
             return self._router_factory()
         assert self._shared_router is not None
         return self._shared_router
-
-    def remember_session(self, user_key: str, provider: str, conv_id: str) -> None:
-        if not user_key or not conv_id:
-            return
-        with self._lock:
-            self._sessions[user_key] = (provider, conv_id)
-            self._sessions.move_to_end(user_key)
-            while len(self._sessions) > MAX_SESSIONS:
-                self._sessions.popitem(last=False)
-
-    def lookup_session(self, user_key: str) -> Optional[Tuple[str, str]]:
-        if not user_key:
-            return None
-        with self._lock:
-            val = self._sessions.get(user_key)
-            if val:
-                self._sessions.move_to_end(user_key)
-            return val
 
     def remember_prefix_session(self, prefix_key: str, provider: str, conv_id: str) -> None:
         if not prefix_key or not conv_id:
@@ -1323,12 +1304,6 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         session_reused = False
         orig_provider = provider
 
-        if not conv_id and user_key and len(messages) > 1 and not models_list and not tools:
-            saved = srv.lookup_session(user_key)
-            if saved and (provider == "auto" or saved[0] == provider):
-                provider, conv_id = saved
-                session_reused = True
-
         # Automatic native multi-turn via prefix-hash matching for stateless OpenAI clients
         if not conv_id and len(messages) >= 3 and not models_list and not tools:
             prev_key = _messages_prefix_key(messages[:-1], scope=provider)
@@ -1358,8 +1333,6 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         def _store_sessions(res_provider: str, res_cid: str, assistant_text: str) -> None:
             if not res_cid:
                 return
-            if user_key:
-                srv.remember_session(user_key, res_provider, res_cid)
             if not tools and assistant_text:
                 next_msgs = list(messages) + [{"role": "assistant", "content": assistant_text}]
                 srv.remember_prefix_session(_messages_prefix_key(next_msgs, scope=orig_provider), res_provider, res_cid)
