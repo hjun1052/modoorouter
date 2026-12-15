@@ -67,12 +67,18 @@ def _http_json(
             except json.JSONDecodeError:
                 return resp.status, {"raw": raw}
     except urllib.error.HTTPError as e:
-        raw = e.read().decode("utf-8", errors="replace")
         try:
-            body = json.loads(raw) if raw else {}
-        except json.JSONDecodeError:
-            body = {"raw": raw}
-        return e.code, body
+            raw = e.read().decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw) if raw else {}
+            except json.JSONDecodeError:
+                body = {"raw": raw}
+            return e.code, body
+        finally:
+            try:
+                e.close()
+            except Exception:
+                pass
 
 
 def _is_modoorouter_node(node: Dict[str, Any], modoo_base_url: str) -> bool:

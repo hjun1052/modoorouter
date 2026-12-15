@@ -5,12 +5,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import mimetypes
 import os
 import re
 import secrets
 import shutil
+import socket
 import threading
 import time
 import urllib.parse
@@ -216,8 +218,26 @@ def _messages_prefix_key(messages: Sequence[Dict[str, Any]], scope: str = "auto"
     return hashlib.sha256(raw).hexdigest()[:32]
 
 
+def _is_safe_public_url(url: str) -> bool:
+    """Block SSRF against loopback, private, link-local, and metadata IP ranges."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+        if not infos:
+            return False
+        for _, _, _, _, sockaddr in infos:
+            ip = ipaddress.ip_address(sockaddr[0])
+            if not ip.is_global:
+                return False
+        return True
+    except Exception:
+        return False
+
+
 def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Extract OpenAI Vision image_url parts (data: URI or http(s) URL) into native attachments."""
+    """Extract OpenAI Vision image_url parts (data: URI or public http(s) URL) into native attachments."""
     out: List[Dict[str, Any]] = []
     for idx, m in enumerate(messages):
         content = m.get("content")
@@ -238,7 +258,7 @@ def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str
                     out.append({"filename": f"vision_{idx}_{p_idx}{ext}", "mime_type": mime, "data": base64.b64decode(b64)})
                 except Exception:
                     continue
-            elif url.startswith(("http://", "https://")):
+            elif url.startswith(("http://", "https://")) and _is_safe_public_url(url):
                 try:
                     req = urllib.request.Request(url, headers={"User-Agent": "ModooRouter/0.5"})
                     with urllib.request.urlopen(req, timeout=10) as resp:
@@ -497,7 +517,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
 
     def _cors(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, HEAD, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, HEAD, OPTIONS")
         self.send_header(
             "Access-Control-Allow-Headers",
             "Authorization, Content-Type, X-Modu-Conversation-Id, HTTP-Referer, X-Title",
@@ -962,7 +982,11 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         if path in ("/v1/audio/transcriptions", "/audio/transcriptions"):
             t0 = time.monotonic()
             ctype = self.headers.get("Content-Type") or ""
-            length = int(self.headers.get("Content-Length") or "0")
+            try:
+                length = int(self.headers.get("Content-Length") or "0")
+            except ValueError:
+                self._err(400, "Invalid Content-Length header.", "invalid_request_error")
+                return
             if length <= 0 or length > 60 * 1024 * 1024:
                 self._err(400, "Audio payload missing or too large (max 60MB).", "invalid_request_error")
                 return
@@ -981,15 +1005,17 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             else:
                 try:
                     jbody = json.loads(raw_body.decode("utf-8"))
+                    if not isinstance(jbody, dict):
+                        raise ValueError("JSON object required")
+                    b64 = str(jbody.get("audio_base64") or "")
+                    filename = str(jbody.get("filename") or "audio.mp3")
+                    resp_fmt = str(jbody.get("response_format") or "json").lower()
+                    duration_ms = int(jbody.get("duration_ms") or 0)
+                    if b64:
+                        audio_bytes = base64.b64decode(b64)
                 except Exception:
-                    self._err(400, "Invalid multipart or JSON body.", "invalid_request_error")
+                    self._err(400, "Invalid multipart or JSON/base64 audio payload.", "invalid_request_error")
                     return
-                b64 = str(jbody.get("audio_base64") or "")
-                filename = str(jbody.get("filename") or "audio.mp3")
-                resp_fmt = str(jbody.get("response_format") or "json").lower()
-                duration_ms = int(jbody.get("duration_ms") or 0)
-                if b64:
-                    audio_bytes = base64.b64decode(b64)
             if not audio_bytes:
                 self._err(400, "'file' (multipart) or 'audio_base64' is required.", "invalid_request_error")
                 return
@@ -1046,17 +1072,22 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             )
             tts_prov = "talktalk" if use_kakao_tts else "eeum"
             try:
+                req_speed = float(body.get("speed") or 1.0)
+            except (TypeError, ValueError):
+                self._err(400, "'speed' must be a number.", "invalid_request_error")
+                return
+            try:
                 if use_kakao_tts:
                     mp3 = router.talktalk.text_to_speech_bytes(
                         text,
                         voice=req_voice,
-                        speed=float(body.get("speed") or 1.0),
+                        speed=req_speed,
                     )
                 else:
                     mp3 = router.eeum.text_to_speech_bytes(
                         text,
                         voice=req_voice,
-                        speed=float(body.get("speed") or 1.0),
+                        speed=req_speed,
                     )
             except ModuAPIError as exc:
                 srv.record_activity(
@@ -1308,7 +1339,10 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 provider, conv_id = saved_p
                 session_reused = True
 
+        vision_attachments = _extract_vision_attachments(messages)
         prompt = build_prompt(messages, has_conv=bool(conv_id), json_mode=json_mode, tools=tools, tool_choice=tool_choice)
+        if not prompt and vision_attachments:
+            prompt = "이 이미지를 설명해줘."
         if not prompt:
             self._err(400, "Empty prompt.", "invalid_request_error")
             return
@@ -1332,7 +1366,6 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 if orig_provider != "auto":
                     srv.remember_prefix_session(_messages_prefix_key(next_msgs, scope="auto"), res_provider, res_cid)
 
-        vision_attachments = _extract_vision_attachments(messages)
         if not stream:
             try:
                 res = router.chat(
@@ -1352,7 +1385,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     session_reused = False
                     conv_id = None
                     provider = orig_provider
-                    prompt = build_prompt(messages, has_conv=False, json_mode=json_mode, tools=tools, tool_choice=tool_choice)
+                    prompt = build_prompt(messages, has_conv=False, json_mode=json_mode, tools=tools, tool_choice=tool_choice) or ("이 이미지를 설명해줘." if vision_attachments else "")
                     try:
                         res = router.chat(
                             prompt,
@@ -1362,6 +1395,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                             models=models_list,
                             fallback_order=order_override,
                             allow_fallbacks=allow_fallbacks,
+                            attachments=vision_attachments or None,
                         )
                     except ModuAPIError as exc2:
                         srv.record_activity(
@@ -1531,13 +1565,14 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     allow_fallbacks=allow_fallbacks,
                     on_delta=on_delta,
                     on_status=on_status,
+                    attachments=vision_attachments or None,
                 )
             except Exception:
                 if session_reused and conv_id and not stream_chunks:
                     session_reused = False
                     conv_id = None
                     provider = orig_provider
-                    prompt = build_prompt(messages, has_conv=False, json_mode=json_mode, tools=tools, tool_choice=tool_choice)
+                    prompt = build_prompt(messages, has_conv=False, json_mode=json_mode, tools=tools, tool_choice=tool_choice) or ("이 이미지를 설명해줘." if vision_attachments else "")
                     res = router.chat(
                         prompt,
                         provider=provider,
@@ -1548,6 +1583,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                         allow_fallbacks=allow_fallbacks,
                         on_delta=on_delta,
                         on_status=on_status,
+                        attachments=vision_attachments or None,
                     )
                 else:
                     raise

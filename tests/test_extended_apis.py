@@ -110,7 +110,10 @@ class _FakeRouter:
 
     def chat(self, prompt, **kwargs):
         self.last_chat_attachments = kwargs.get("attachments")
-        return ChatResponse(provider="adot", model="skt/adot-all", text=f"ATT={len(self.last_chat_attachments or [])}")
+        txt = f"ATT={len(self.last_chat_attachments or [])}"
+        if kwargs.get("on_delta"):
+            kwargs["on_delta"](txt)
+        return ChatResponse(provider="adot", model="skt/adot-all", text=txt)
 
     def generate_image(self, prompt, size="1024x1024", on_status=None):
         return self.adot.generate_image(prompt, size=size)
@@ -234,6 +237,38 @@ class TestExtendedAPIs(unittest.TestCase):
             r3 = mcp.handle_message({"id": 3, "method": "tools/call", "params": {"name": "modu_manage_memory", "arguments": {"action": "save", "memory_type": "city", "value": "Seoul"}}})
             self.assertFalse(r3["result"]["isError"])
             self.assertEqual(self.router.talktalk.memories["city"], "Seoul")
+
+    def test_ssrf_guard_streaming_vision_and_cors(self):
+        from modu_cli.server import _is_safe_public_url
+
+        self.assertFalse(_is_safe_public_url("http://127.0.0.1:8790/health"))
+        self.assertFalse(_is_safe_public_url("http://169.254.169.254/latest/meta-data"))
+        self.assertFalse(_is_safe_public_url("file:///etc/passwd"))
+
+        # Streaming Vision with image-only content (no text)
+        b64 = base64.b64encode(b"\x89PNGSTREAM").decode("ascii")
+        payload = {
+            "model": "mor/auto",
+            "stream": True,
+            "messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}]}],
+        }
+        req = urllib.request.Request(
+            f"{self.base}/v1/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            raw = resp.read().decode("utf-8")
+        self.assertIn("ATT=1", raw)
+        self.assertEqual(self.router.last_chat_attachments[0]["data"], b"\x89PNGSTREAM")
+
+        # CORS preflight allows PUT & DELETE
+        opt = urllib.request.Request(f"{self.base}/v1/memories/hobby", method="OPTIONS")
+        with urllib.request.urlopen(opt, timeout=5) as resp:
+            methods = resp.headers.get("Access-Control-Allow-Methods") or ""
+        self.assertIn("PUT", methods)
+        self.assertIn("DELETE", methods)
 
 
 if __name__ == "__main__":

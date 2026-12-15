@@ -494,6 +494,8 @@ class AdotProvider:
                     exc.close()
                 except Exception:
                     pass
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ModuAPIError(f"에이닷올 파일 업로드 네트워크 오류: {exc}", provider="adot") from exc
 
     def complete_uploads(
         self,

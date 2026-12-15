@@ -251,8 +251,23 @@ class ToktokProvider:
             headers={"Content-Type": mime_type},
             method="PUT",
         )
-        with urllib.request.urlopen(put_req, timeout=self.timeout) as pr:
-            pr.read()
+        try:
+            with urllib.request.urlopen(put_req, timeout=self.timeout) as pr:
+                pr.read()
+        except urllib.error.HTTPError as exc:
+            try:
+                raise ModuAPIError(
+                    f"톡톡박사 파일 업로드 실패 (HTTP {exc.code})",
+                    provider="talktalk",
+                    status=exc.code,
+                ) from exc
+            finally:
+                try:
+                    exc.close()
+                except Exception:
+                    pass
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ModuAPIError(f"톡톡박사 파일 업로드 네트워크 오류: {exc}", provider="talktalk") from exc
         return {
             "url": str(prep.get("url") or ""),
             "kind": str(prep.get("kind") or ""),

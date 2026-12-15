@@ -1022,9 +1022,10 @@ _PAGE = r"""<!doctype html>
         const items = d.data || [];
         if (!items.length) throw new Error('생성된 이미지가 없습니다.');
         $('img-out').innerHTML = items.map((it, idx) => {
-          const mime = it.mime_type || 'image/png';
-          const src = it.b64_json ? `data:${mime};base64,${it.b64_json}` : it.url;
-          return `<div style="margin-bottom:16px"><img src="${src}" alt="생성된 이미지 ${idx + 1}" style="max-width:100%;border-radius:12px;border:1px solid var(--line)" /><p style="margin-top:10px"><a class="btn" href="${src}" download="adot-image-${idx + 1}.png">PNG 내려받기</a></p></div>`;
+          const mime = String(it.mime_type || 'image/png').replace(/[^a-zA-Z0-9/+-]/g, '');
+          const src = it.b64_json ? `data:${mime};base64,${it.b64_json}` : String(it.url || '');
+          const safeSrc = esc(src);
+          return `<div style="margin-bottom:16px"><img src="${safeSrc}" alt="생성된 이미지 ${idx + 1}" style="max-width:100%;border-radius:12px;border:1px solid var(--line)" /><p style="margin-top:10px"><a class="btn" href="${safeSrc}" download="adot-image-${idx + 1}.png">PNG 내려받기</a></p></div>`;
         }).join('');
         say('이미지를 생성했습니다.', 'ok');
       } catch (err) { say(failText(err), 'bad'); }
