@@ -1,4 +1,4 @@
-"""Tests for request origin checks and Vision URL fetching limits."""
+"""Tests for request origin checks, Vision URL fetching limits, and MCP file path rules."""
 
 from __future__ import annotations
 
@@ -6,15 +6,19 @@ import base64
 import http.client
 import ipaddress
 import json
+import os
 import socket
+import tempfile
 import threading
 import unittest
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 from unittest import mock
 
 from modu_cli import server as gw
+from modu_cli.mcp_server import ModuMCPServer
 from modu_cli.providers import ChatResponse
 
 JSON = {"Content-Type": "application/json"}
@@ -334,6 +338,68 @@ class TestVisionDataUriAndAddressRules(unittest.TestCase):
             with self.assertRaises(urllib.error.URLError):
                 gw._VISION_OPENER.open("https://127.0.0.1:9/x.png", timeout=2)
         connect.assert_not_called()
+
+
+class TestMcpFilePaths(unittest.TestCase):
+    def setUp(self) -> None:
+        self.router = _FakeRouter()
+        self.mcp = ModuMCPServer(router=self.router)  # type: ignore[arg-type]
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.dir = Path(td.name)
+
+    def _call(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        resp = self.mcp.handle_message({"id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
+        assert resp is not None
+        return resp["result"]
+
+    def test_transcribe_rejects_non_audio_file(self) -> None:
+        key = self.dir / "id_key"
+        key.write_bytes(b"not audio")
+        self.assertTrue(self._call("modu_transcribe_audio", {"audio_path": str(key)})["isError"])
+        self.assertEqual(self.router.transcribed, [])
+
+    def test_transcribe_checks_the_link_target_type(self) -> None:
+        target = self.dir / "notes.txt"
+        target.write_bytes(b"not audio")
+        link = self.dir / "clip.mp3"
+        try:
+            os.symlink(target, link)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable")
+        self.assertTrue(self._call("modu_transcribe_audio", {"audio_path": str(link)})["isError"])
+        self.assertEqual(self.router.transcribed, [])
+
+    def test_transcribe_accepts_audio_file(self) -> None:
+        clip = self.dir / "clip.m4a"
+        clip.write_bytes(b"AUDIO")
+        self.assertFalse(self._call("modu_transcribe_audio", {"audio_path": str(clip)})["isError"])
+        self.assertEqual(self.router.transcribed, [b"AUDIO"])
+
+    def test_tts_refuses_to_overwrite_existing_file(self) -> None:
+        dest = self.dir / "voice.mp3"
+        dest.write_bytes(b"KEEP")
+        self.assertTrue(self._call("modu_tts", {"text": "hi", "output_path": str(dest)})["isError"])
+        self.assertEqual(dest.read_bytes(), b"KEEP")
+
+    def test_tts_requires_mp3_output(self) -> None:
+        dest = self.dir / ".profile"
+        self.assertTrue(self._call("modu_tts", {"text": "hi", "output_path": str(dest)})["isError"])
+        self.assertFalse(dest.exists())
+
+    def test_tts_writes_new_mp3(self) -> None:
+        dest = self.dir / "sub" / "voice.mp3"
+        self.assertFalse(self._call("modu_tts", {"text": "hi", "output_path": str(dest)})["isError"])
+        self.assertEqual(dest.read_bytes(), b"MP3")
+
+    def test_generate_image_refuses_existing_or_non_image_path(self) -> None:
+        existing = self.dir / "pic.png"
+        existing.write_bytes(b"KEEP")
+        self.assertTrue(self._call("modu_generate_image", {"prompt": "cat", "output_path": str(existing)})["isError"])
+        self.assertEqual(existing.read_bytes(), b"KEEP")
+        other = self.dir / "settings.json"
+        self.assertTrue(self._call("modu_generate_image", {"prompt": "cat", "output_path": str(other)})["isError"])
+        self.assertFalse(other.exists())
 
 
 if __name__ == "__main__":
