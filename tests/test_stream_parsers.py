@@ -247,6 +247,14 @@ class TestEeumStreamParser(_ProviderCase):
             self.chat([sse([THREAD])])
         self.assertEqual(ctx.exception.status, 502)
 
+    # EA-07
+    def test_error_event_raises_with_reason(self) -> None:
+        with self.assertRaises(ModuAPIError) as ctx:
+            self.chat([sse([THREAD, ("error", {"code": "internal", "message": "잠시 문제가 발생했어요"})])])
+        self.assertIn("잠시 문제가 발생했어요", str(ctx.exception))
+        self.assertEqual(ctx.exception.status, 502)
+
+
 class TestAdotStreamParser(_ProviderCase):
     def chat(self, stream_handler: Handler) -> ChatResponse:
         def route(method: str, path: str, n: int) -> Handler:
@@ -278,6 +286,20 @@ class TestAdotStreamParser(_ProviderCase):
         with self.assertRaises(ModuAPIError) as ctx:
             self.chat(sse([]))
         self.assertEqual(ctx.exception.status, 502)
+
+    # EA-07
+    def test_error_event_after_partial_answer_raises(self) -> None:
+        with self.assertRaises(ModuAPIError) as ctx:
+            self.chat(sse([block_delta("부분"), ("error", {"code": 502, "message": "잠시 문제가 발생했어요"})]))
+        self.assertIn("잠시 문제가 발생했어요", str(ctx.exception))
+        self.assertEqual(ctx.exception.status, 502)
+        self.assertEqual(self.streamed, "부분")
+
+    def test_error_event_alone_carries_reason(self) -> None:
+        with self.assertRaises(ModuAPIError) as ctx:
+            self.chat(sse([("error", {"message": {"content": [{"type": "text", "text": "요청을 처리할 수 없어요"}]}})]))
+        self.assertIn("요청을 처리할 수 없어요", str(ctx.exception))
+
 
 TOOLS = [{
     "type": "function",

@@ -322,6 +322,19 @@ class AdotProvider:
                             if isinstance(c, dict) and c.get("type") == "text"
                         )
 
+                    if etype == "error":
+                        e = d["error"] if isinstance(d.get("error"), dict) else d
+                        msg = e.get("message")
+                        if isinstance(msg, dict):
+                            msg = _extract_content_text(msg.get("content"))
+                        code = str(e.get("code") or e.get("status") or "")
+                        raise ModuAPIError(
+                            "에이닷올이 답변을 만드는 도중에 오류를 보냈습니다. "
+                            f"서버가 보낸 내용은 '{msg or json.dumps(e, ensure_ascii=False)[:200]}'입니다.",
+                            provider="adot",
+                            status=int(code) if code.isdigit() and 400 <= int(code) < 600 else 502,
+                            payload=e,
+                        )
                     if etype == "block.delta":
                         content = (d.get("delta") or {}).get("content") or (d.get("message") or {}).get("content") or []
                         delta = _extract_content_text(content)

@@ -394,6 +394,16 @@ class EeumProvider:
                             return
                         if not isinstance(d, dict):
                             return
+                        if ev_name == "error":
+                            e = d["error"] if isinstance(d.get("error"), dict) else d
+                            code = str(e.get("code") or e.get("status") or "")
+                            raise ModuAPIError(
+                                "이음큐브가 답변을 만드는 도중에 오류를 보냈습니다. "
+                                f"서버가 보낸 내용은 '{e.get('message') or json.dumps(e, ensure_ascii=False)[:200]}'입니다.",
+                                provider="eeum",
+                                status=int(code) if code.isdigit() and 400 <= int(code) < 600 else 502,
+                                payload=e,
+                            )
                         if ev_name == "thread" and d.get("thread_id"):
                             tid = str(d["thread_id"])
                         elif ev_name == "snapshot":
