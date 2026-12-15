@@ -1479,21 +1479,14 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             )
             return
 
-        # Streaming chunked SSE with graceful client-disconnect handling
-        try:
-            self.send_response(200)
-            self._cors()
-            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache, no-transform")
-            self.send_header("X-Accel-Buffering", "no")
-            self.send_header("Transfer-Encoding", "chunked")
-            self.end_headers()
-        except (BrokenPipeError, ConnectionResetError):
-            return
-
+        # Streaming chunked SSE with graceful client-disconnect handling.
+        # 헤더는 첫 출력이 나올 때까지 보내지 않는다. 그래야 모든 프로바이더가 실패했을 때
+        # 200 응답 대신 정상적인 오류 상태 코드를 돌려줄 수 있다.
         disconnected = False
+        started = False
+        pending_status: List[str] = []
 
-        def emit_raw(raw_text: str) -> None:
+        def write_chunk(raw_text: str) -> None:
             nonlocal disconnected
             if disconnected:
                 return
@@ -1501,8 +1494,46 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             try:
                 self.wfile.write(f"{len(raw):x}\r\n".encode("ascii") + raw + b"\r\n")
                 self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError):
+            except OSError:
                 disconnected = True
+
+        def start_stream() -> None:
+            nonlocal started, disconnected
+            if started:
+                return
+            started = True
+            try:
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache, no-transform")
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+            except OSError:
+                disconnected = True
+                return
+            write_chunk(
+                "data: "
+                + json.dumps(
+                    {
+                        "id": cid,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": req_model,
+                        "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}],
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n\n"
+            )
+            for line in pending_status:
+                write_chunk(f": status {line}\n\n")
+            pending_status.clear()
+
+        def emit_raw(raw_text: str) -> None:
+            start_stream()
+            write_chunk(raw_text)
 
         def emit(obj: Any) -> None:
             emit_raw(
@@ -1511,15 +1542,6 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 else f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"
             )
 
-        emit(
-            {
-                "id": cid,
-                "object": "chat.completion.chunk",
-                "created": created,
-                "model": req_model,
-                "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}],
-            }
-        )
         chars = 0
         resolved_provider = ""
         fallback_used = False
@@ -1549,8 +1571,12 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             if disconnected or not status_msg:
                 return
             clean = status_msg.replace("\r", " ").replace("\n", " ").strip()
-            if clean:
-                emit_raw(f": status {clean}\n\n")
+            if not clean:
+                return
+            if started:
+                write_chunk(f": status {clean}\n\n")
+            else:
+                pending_status.append(clean)
 
         try:
             try:
@@ -1637,18 +1663,21 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             _store_sessions(res.provider, res.conversation_id, full_text)
         except Exception as exc:
             stream_err = str(exc)
-            if tool_names:
-                emit(
-                    {
-                        "id": cid,
-                        "object": "chat.completion.chunk",
-                        "created": created,
-                        "model": req_model,
-                        "choices": [{"index": 0, "delta": {"content": f"[오류] {exc}"}, "finish_reason": None}],
-                    }
+            err_status = getattr(exc, "status", None) or 502
+            if not started:
+                srv.record_activity(
+                    endpoint="/v1/chat/completions",
+                    model=req_model,
+                    provider=provider,
+                    status=err_status,
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    stream=True,
+                    prompt_preview=last_user_preview,
+                    error=stream_err,
                 )
-            else:
-                on_delta(f"[오류] {exc}")
+                self._err(err_status, stream_err, "invalid_request_error" if err_status == 400 else "api_error")
+                return
+            emit({"error": {"message": stream_err, "type": "upstream_error", "code": "upstream_error"}})
 
         srv.record_activity(
             endpoint="/v1/chat/completions",
@@ -1674,7 +1703,8 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             }
             if resolved_provider:
                 stop_chunk["provider"] = resolved_provider
-            emit(stop_chunk)
+            if not stream_err:
+                emit(stop_chunk)
             if include_usage:
                 pt = max(1, len(prompt) // 3)
                 ct = max(1, chars // 3)
