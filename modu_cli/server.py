@@ -39,6 +39,7 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8790
 MAX_BODY_BYTES = 16 * 1024 * 1024
 MAX_SESSIONS = 500
+_AMBIGUOUS: Tuple[str, str] = ("", "")  # prefix-session marker: never continue this history natively
 MAX_ACTIVITY = 100
 _TOOL_CALL_TAG_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
 
@@ -204,14 +205,21 @@ def _parse_tool_calls(text: str, allowed_names: Sequence[str]) -> Tuple[str, Lis
 
 def _messages_prefix_key(messages: Sequence[Dict[str, Any]], scope: str = "auto") -> str:
     """Stable SHA-256 prefix hash for automatic native multi-turn conversation reuse."""
-    canon: List[Tuple[str, str]] = []
+    canon: List[Tuple[str, str, List[str]]] = []
     for m in messages:
         if not isinstance(m, dict):
             continue
         role = str(m.get("role") or "user").lower()
-        txt = _extract_text(m.get("content")).strip()
-        if txt:
-            canon.append((role, txt))
+        content = m.get("content")
+        txt = _extract_text(content).strip()
+        # Image parts carry no text, so hash their URLs to keep turns with different images apart
+        imgs = [
+            hashlib.sha256(str(p["image_url"].get("url") if isinstance(p["image_url"], dict) else p["image_url"]).encode("utf-8")).hexdigest()
+            for p in (content if isinstance(content, list) else [])
+            if isinstance(p, dict) and p.get("type") == "image_url" and p.get("image_url")
+        ]
+        if txt or imgs:
+            canon.append((role, txt, imgs))
     if not canon:
         return ""
     raw = json.dumps({"scope": scope, "m": canon}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -436,18 +444,22 @@ class ModuGatewayServer(ThreadingHTTPServer):
         if not prefix_key or not conv_id:
             return
         with self._lock:
-            self._prefix_sessions[prefix_key] = (provider, conv_id)
+            prev = self._prefix_sessions.get(prefix_key)
+            # Two threads (or a used-up one) behind the same history: nobody can tell whose it is
+            self._prefix_sessions[prefix_key] = (provider, conv_id) if prev in (None, (provider, conv_id)) else _AMBIGUOUS
             self._prefix_sessions.move_to_end(prefix_key)
             while len(self._prefix_sessions) > MAX_SESSIONS:
                 self._prefix_sessions.popitem(last=False)
 
     def lookup_prefix_session(self, prefix_key: str) -> Optional[Tuple[str, str]]:
+        """Return the thread for this history once; regenerations and branches then start fresh."""
         if not prefix_key:
             return None
         with self._lock:
             val = self._prefix_sessions.get(prefix_key)
-            if val:
-                self._prefix_sessions.move_to_end(prefix_key)
+            if not val or val == _AMBIGUOUS:
+                return None
+            self._prefix_sessions[prefix_key] = _AMBIGUOUS
             return val
 
     def record_activity(
@@ -1303,13 +1315,15 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         conv_id: Optional[str] = str(explicit_cid) if explicit_cid else None
         session_reused = False
         orig_provider = provider
+        # Prefix sessions are per caller; the Authorization value only feeds this hash and is never stored
+        caller = hashlib.sha256(f"{self.headers.get('Authorization') or ''}\n{user_key}".encode("utf-8")).hexdigest()
+        scopes = [f"{p}|{caller}" for p in dict.fromkeys((provider, "auto"))]
 
         # Automatic native multi-turn via prefix-hash matching for stateless OpenAI clients
         if not conv_id and len(messages) >= 3 and not models_list and not tools:
-            prev_key = _messages_prefix_key(messages[:-1], scope=provider)
-            saved_p = srv.lookup_prefix_session(prev_key)
-            if not saved_p and provider != "auto":
-                saved_p = srv.lookup_prefix_session(_messages_prefix_key(messages[:-1], scope="auto"))
+            # Look up every scope so all copies of this history are used up together
+            hits = [srv.lookup_prefix_session(_messages_prefix_key(messages[:-1], scope=s)) for s in scopes]
+            saved_p = next((h for h in hits if h), None)
             if saved_p and (provider == "auto" or saved_p[0] == provider):
                 provider, conv_id = saved_p
                 session_reused = True
@@ -1335,9 +1349,8 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 return
             if not tools and assistant_text:
                 next_msgs = list(messages) + [{"role": "assistant", "content": assistant_text}]
-                srv.remember_prefix_session(_messages_prefix_key(next_msgs, scope=orig_provider), res_provider, res_cid)
-                if orig_provider != "auto":
-                    srv.remember_prefix_session(_messages_prefix_key(next_msgs, scope="auto"), res_provider, res_cid)
+                for s in scopes:
+                    srv.remember_prefix_session(_messages_prefix_key(next_msgs, scope=s), res_provider, res_cid)
 
         if not stream:
             try:

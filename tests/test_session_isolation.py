@@ -80,5 +80,60 @@ class TestUserFieldSession(_GatewayCase):
         self.assertIn("너는 회계사다", prompt)
 
 
+class TestPrefixSessionIsolation(_GatewayCase):
+    GREETING = [{"role": "user", "content": "안녕"}]
+
+    def _turn2(self, question: str) -> List[Dict[str, Any]]:
+        return self.GREETING + [{"role": "assistant", "content": self.adot.text}, {"role": "user", "content": question}]
+
+    def test_identical_first_turns_from_two_clients_do_not_share_a_thread(self) -> None:
+        body = {"model": "skt/adot-all"}
+        self._post({**body, "messages": self.GREETING})  # client A, adot-conv-1
+        self._post({**body, "messages": self.GREETING})  # client B, adot-conv-2
+        self._post({**body, "messages": self._turn2("내 비밀번호는 1234야")})  # A
+        h, _ = self._post({**body, "messages": self._turn2("내가 방금 뭐라고 했지?")})  # B
+        self.assertEqual(h.get("X-Modu-Session-Reused"), "false")
+        for cid, prompt in self.adot.calls[2:]:
+            self.assertIsNone(cid)
+            self.assertIn("안녕", prompt)
+
+    def test_prefix_reuse_is_scoped_to_user_field(self) -> None:
+        self._post({"model": "skt/adot-all", "user": "alice", "messages": self.GREETING})
+        h, _ = self._post({"model": "skt/adot-all", "user": "bob", "messages": self._turn2("앨리스가 뭐라고 했어?")})
+        self.assertEqual(h.get("X-Modu-Session-Reused"), "false")
+        self.assertIsNone(self.adot.calls[-1][0])
+        h, _ = self._post({"model": "skt/adot-all", "user": "alice", "messages": self._turn2("이어서 질문")})
+        self.assertEqual(h.get("X-Modu-Session-Reused"), "true")
+        self.assertEqual(self.adot.calls[-1], ("adot-conv-1", "이어서 질문"))
+
+    def test_prefix_reuse_is_scoped_to_authorization(self) -> None:
+        port = self._serve(None)
+        self._post({"messages": self.GREETING}, auth="Bearer alice-token", port=port)
+        h, _ = self._post({"messages": self._turn2("앨리스가 뭐라고 했어?")}, auth="Bearer bob-token", port=port)
+        self.assertEqual(h.get("X-Modu-Session-Reused"), "false")
+        self.assertIsNone(self.adot.calls[-1][0])
+
+    def test_regenerate_does_not_continue_the_same_prefix_twice(self) -> None:
+        self._post({"messages": self.GREETING})
+        h1, _ = self._post({"messages": self._turn2("질문")})
+        h2, _ = self._post({"messages": self._turn2("질문")})
+        self.assertEqual((h1.get("X-Modu-Session-Reused"), h2.get("X-Modu-Session-Reused")), ("true", "false"))
+        self.assertEqual(self.adot.calls[1][0], "adot-conv-1")
+        self.assertIsNone(self.adot.calls[2][0])
+
+    def test_image_only_first_turns_do_not_share_a_thread(self) -> None:
+        def turn2(img: str) -> List[Dict[str, Any]]:
+            return [
+                {"role": "user", "content": [{"type": "image_url", "image_url": {"url": f"data:image/png;base64,{img}"}}]},
+                {"role": "assistant", "content": self.adot.text},
+                {"role": "user", "content": "이게 뭐야?"},
+            ]
+
+        self._post({"messages": turn2("AAAA")[:1]})
+        h, _ = self._post({"messages": turn2("BBBB")})
+        self.assertEqual(h.get("X-Modu-Session-Reused"), "false")
+        self.assertIsNone(self.adot.calls[-1][0])
+
+
 if __name__ == "__main__":
     unittest.main()
