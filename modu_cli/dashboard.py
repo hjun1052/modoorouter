@@ -375,6 +375,16 @@ _PAGE = r"""<!doctype html>
           <p class="msg" id="auth-msg" role="status"></p>
         </div>
         <div class="section narrow">
+          <h2>이음큐브 출처 표시</h2>
+          <p class="sub" style="margin:4px 0 14px">이음큐브 답변의 <code>[cite-N]</code> 표기를 어떻게 보여줄지 선택할 수 있습니다.</p>
+          <select class="field" id="cite-style" aria-label="이음큐브 출처 표시 방식" style="max-width:280px">
+            <option value="links">링크로 변환 — [1](출처) (추천)</option>
+            <option value="strip">본문에서 숨김 (깔끔한 텍스트)</option>
+            <option value="raw">원본 그대로 유지 ([cite-N])</option>
+          </select>
+          <p class="msg small sub" id="cite-msg" role="status"></p>
+        </div>
+        <div class="section narrow">
           <h2>라우터 API 키</h2>
           <p class="sub" style="margin:4px 0 14px" id="key-help">이 라우터는 API 키 없이 열려 있습니다.</p>
           <input class="field" id="api-key" type="password" autocomplete="off" placeholder="sk-modu-..." aria-label="라우터 API 키" style="max-width:360px" />
@@ -606,6 +616,17 @@ _PAGE = r"""<!doctype html>
         renderActivity();
       } catch (_) {}
     }
+    $('cite-style').addEventListener('change', async () => {
+      const style = $('cite-style').value;
+      const msg = $('cite-msg');
+      msg.textContent = '저장하는 중...';
+      try {
+        const r = await fetch('/v1/config/citations', { method: 'POST', headers: hdrs(), body: JSON.stringify({ style }) });
+        if (!r.ok) { msg.textContent = await httpError(r); return; }
+        msg.textContent = '저장했습니다. 다음 이음큐브 답변부터 적용됩니다.';
+      } catch (e) { msg.textContent = failText(e); }
+    });
+
     $('act-refresh').addEventListener('click', refreshActivity);
 
     let lastList = '';
@@ -755,6 +776,7 @@ _PAGE = r"""<!doctype html>
         stats = data[0].providers;
         order = data[0].fallback_order;
         if (Array.isArray(data[0].configured_order) && data[0].configured_order.length) configuredOrder = data[0].configured_order;
+        if (data[0].citation_style && $('cite-style')) $('cite-style').value = data[0].citation_style;
         models = data[1].data.filter(m => m.name).map(m => {
           const [label, summary] = COPY[m.id] || [m.name, m.description];
           return { ...m, label, summary };

@@ -79,7 +79,151 @@ def _split_utf8(text: str, max_bytes: int = 1150) -> List[str]:
     return chunks
 
 
+_CITE_RE = re.compile(r"\[(?:cite-|\^)(\d+)\]")
+_CITE_STRIP_RE = re.compile(r"[ \t]*(?:\[(?:cite-|\^)\d+\])+")
+_TRAILING_PARTIAL_CITE_RE = re.compile(r"\[(?:c(?:i(?:t(?:e(?:-\d*)?)?)?)?|\^\d*)?$")
+
+
+def format_citations(
+    text: str,
+    source_map: Optional[Dict[str, Dict[str, str]]] = None,
+    style: str = "links",
+) -> str:
+    """Format EumCube `[cite-N]` / `[^N]` markers according to style: links | strip | raw."""
+    if not text:
+        return text
+    mode = (style or "links").strip().lower()
+    if mode == "raw":
+        return text
+    if mode == "strip":
+        return _CITE_STRIP_RE.sub("", text)
+    smap = source_map or {}
+
+    def _repl(m: re.Match) -> str:
+        cid = m.group(1)
+        src = smap.get(cid)
+        url = (src or {}).get("url") or ""
+        if url:
+            return f" [{cid}]({url})"
+        return ""
+
+    out = _CITE_RE.sub(_repl, text)
+    out = re.sub(r"[ \t]{2,}", " ", out)
+    return out
+
+
+def _safe_stream_prefix(text: str) -> str:
+    """Hold back any incomplete trailing `[cite-` or `[^` marker while streaming."""
+    m = _TRAILING_PARTIAL_CITE_RE.search(text)
+    if m and m.group(0):
+        return text[: m.start()]
+    return text
+
+
+class _AuroraState:
+    """Tracks EumCube `aimode.aurora-stream.v1` component tree and source map."""
+
+    def __init__(self) -> None:
+        self.root_id: str = "root"
+        self.components: Dict[str, Dict[str, Any]] = {}
+        self.source_map: Dict[str, Dict[str, str]] = {}
+        self.sources: List[Dict[str, str]] = []
+        self._seen_urls: set = set()
+
+    def _add_source(self, sid: str, src_obj: Any) -> None:
+        if not isinstance(src_obj, dict):
+            return
+        url = src_obj.get("url") or src_obj.get("href") or src_obj.get("link")
+        if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+            return
+        entry = {
+            "id": str(sid),
+            "title": str(src_obj.get("title") or src_obj.get("name") or url),
+            "url": url,
+            "publisher": str(src_obj.get("publisher") or ""),
+        }
+        if sid:
+            self.source_map[str(sid)] = entry
+        if url not in self._seen_urls:
+            self._seen_urls.add(url)
+            self.sources.append({"title": entry["title"], "url": url})
+
+    def apply(self, aurora: Any) -> None:
+        if not isinstance(aurora, dict):
+            return
+        kind = aurora.get("kind")
+        if kind == "checkpoint":
+            doc = aurora.get("document")
+            if isinstance(doc, dict):
+                if aurora.get("reset"):
+                    self.components.clear()
+                if doc.get("root"):
+                    self.root_id = str(doc["root"])
+                for comp in doc.get("components") or []:
+                    if isinstance(comp, dict) and comp.get("id"):
+                        self.components[str(comp["id"])] = comp
+                raw_sources = doc.get("sources")
+                if isinstance(raw_sources, dict):
+                    for sid, sobj in raw_sources.items():
+                        self._add_source(str(sid), sobj)
+                elif isinstance(raw_sources, list):
+                    for idx, sobj in enumerate(raw_sources, 1):
+                        sid = str(sobj.get("id") or idx) if isinstance(sobj, dict) else str(idx)
+                        self._add_source(sid, sobj)
+        for pt in aurora.get("patches") or []:
+            if not isinstance(pt, dict):
+                continue
+            op = pt.get("op")
+            if op == "upsert_component":
+                comp = pt.get("component")
+                if isinstance(comp, dict) and comp.get("id"):
+                    self.components[str(comp["id"])] = comp
+            elif op == "remove_component":
+                cid = pt.get("id")
+                if cid:
+                    self.components.pop(str(cid), None)
+            elif op == "upsert_source":
+                sid = str(pt.get("id") or "")
+                self._add_source(sid, pt.get("source"))
+
+    def render_markdown(self) -> str:
+        visited: set = set()
+
+        def render_node(cid: str) -> str:
+            if cid in visited:
+                return ""
+            visited.add(cid)
+            c = self.components.get(cid)
+            if not isinstance(c, dict):
+                return ""
+            ctype = c.get("component")
+            if ctype == "Column":
+                parts = [render_node(str(ch)) for ch in (c.get("children") or [])]
+                return "\n\n".join(p for p in parts if p)
+            if ctype == "Text":
+                txt = str(c.get("text") or "")
+                if not txt:
+                    return ""
+                var = str(c.get("variant") or "").lower()
+                if var in ("h1", "h2"):
+                    return f"## {txt}"
+                if var in ("h3", "h4"):
+                    return f"### {txt}"
+                return txt
+            if ctype == "TextList":
+                lines: List[str] = []
+                for it in c.get("items") or []:
+                    t = it.get("text") if isinstance(it, dict) else it
+                    if isinstance(t, str) and t:
+                        lines.append(f"- {t}")
+                return "\n".join(lines)
+            return str(c.get("text") or "")
+
+        return render_node(self.root_id)
+
+
 def _extract_aurora(patches: Any) -> Tuple[str, List[Dict[str, str]]]:
+    """Legacy helper kept for backward compatibility."""
     texts: List[str] = []
     sources: List[Dict[str, str]] = []
     seen: set = set()
@@ -214,11 +358,17 @@ class EeumProvider:
         url = f"{self.base_url}/ai/moai/stream?profile={EEUM_PROFILE}"
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         tid = conversation_id or ""
-        streamed: List[str] = []
+        aurora_state = _AuroraState()
+        emitted = ""
         final_text = ""
-        sources: List[Dict[str, str]] = []
-        seen_urls: set = set()
         discarded = False
+        cfg_file = load_json_file(self.config_dir.parent / "config.json")
+        citation_style = (
+            os.environ.get("MODU_CITATIONS")
+            or str(cfg_file.get("citation_style") or "links")
+        ).strip().lower()
+        if citation_style not in ("links", "strip", "raw"):
+            citation_style = "links"
 
         for attempt in range(3):
             req = urllib.request.Request(url, data=body, headers=self._headers("text/event-stream", True), method="POST")
@@ -228,7 +378,7 @@ class EeumProvider:
                     data_lines: List[str] = []
 
                     def handle(ev_name: str, raw_data: str) -> None:
-                        nonlocal tid, final_text, discarded
+                        nonlocal tid, emitted, final_text, discarded
                         if not raw_data:
                             return
                         try:
@@ -249,15 +399,15 @@ class EeumProvider:
                                 on_status(str(act["code"]))
                             aur = d.get("aurora")
                             if isinstance(aur, dict):
-                                pt, ps = _extract_aurora(aur.get("patches") or aur.get("state") or [])
-                                for s in ps:
-                                    if s["url"] not in seen_urls:
-                                        seen_urls.add(s["url"])
-                                        sources.append(s)
-                                if pt:
-                                    streamed.append(pt)
-                                    if on_delta:
-                                        on_delta(pt)
+                                aurora_state.apply(aur)
+                                rendered = aurora_state.render_markdown()
+                                if rendered:
+                                    formatted = format_citations(_safe_stream_prefix(rendered), aurora_state.source_map, citation_style)
+                                    if formatted.startswith(emitted) and len(formatted) > len(emitted):
+                                        delta = formatted[len(emitted) :]
+                                        emitted = formatted
+                                        if on_delta:
+                                            on_delta(delta)
                         elif ev_name == "thread.item.done":
                             item = d.get("item")
                             if isinstance(item, dict) and item.get("type") == "assistant_message":
@@ -266,13 +416,15 @@ class EeumProvider:
                                     for c in (item.get("content") or [])
                                     if isinstance(c, dict) and c.get("type") == "output_text" and c.get("text")
                                 ]
-                                txt = "".join(parts)
-                                if txt:
-                                    already = "".join(streamed)
-                                    if on_delta and not already:
+                                raw_txt = "".join(parts)
+                                if raw_txt:
+                                    txt = format_citations(raw_txt, aurora_state.source_map, citation_style)
+                                    if on_delta and not emitted:
                                         on_delta(txt)
-                                    elif on_delta and txt.startswith(already) and len(txt) > len(already):
-                                        on_delta(txt[len(already) :])
+                                        emitted = txt
+                                    elif on_delta and txt.startswith(emitted) and len(txt) > len(emitted):
+                                        on_delta(txt[len(emitted) :])
+                                        emitted = txt
                                     final_text = txt
 
                     for raw in resp:
@@ -308,7 +460,7 @@ class EeumProvider:
                     if exc.code == 403 and "anon_quota_exceeded" in err:
                         raise ModuAPIError(
                             "이음큐브 익명 무료 채팅 한도(5회)에 도달했습니다. "
-                            "`modu auth eeum login` 후 `modu auth eeum import-curl --clipboard`로 쿠키를 등록해 주세요.",
+                            "`mor setup` 또는 `mor auth eeum import-curl --clipboard`로 쿠키를 등록해 주세요.",
                             provider="eeum",
                             status=403,
                         ) from exc
@@ -324,7 +476,8 @@ class EeumProvider:
                     continue
                 raise ModuAPIError(f"이음큐브 네트워크 오류: {exc}", provider="eeum") from exc
 
-        out_text = final_text or "".join(streamed)
+        out_text = final_text or format_citations(aurora_state.render_markdown(), aurora_state.source_map, citation_style) or emitted
+        sources = aurora_state.sources
         if tid:
             with self._io_lock:
                 st = load_json_file(self.state_path)

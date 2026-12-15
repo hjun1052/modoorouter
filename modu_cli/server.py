@@ -542,6 +542,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             return
         if path in ("/v1/stats", "/stats"):
             cfg_order = list(router.user_config.get("fallback_order") or ["adot", "eeum", "talktalk"])
+            cite_style = str(router.user_config.get("citation_style") or "links")
             self._send_json(
                 200,
                 {
@@ -550,6 +551,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     "providers": router.stats(),
                     "fallback_order": router._default_order(),
                     "configured_order": cfg_order,
+                    "citation_style": cite_style,
                 },
             )
             return
@@ -845,6 +847,19 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     "fallback_order": router._default_order(),
                 },
             )
+            return
+
+        if path in ("/v1/config/citations", "/config/citations"):
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            style = str(body.get("style") or "").strip().lower()
+            if style not in ("links", "strip", "raw"):
+                self._err(400, "'style' must be one of: links, strip, raw.", "invalid_request_error")
+                return
+            router.user_config["citation_style"] = style
+            save_user_config({"citation_style": style}, config_dir=router.config_dir)
+            self._send_json(200, {"ok": True, "citation_style": style})
             return
 
         if path in ("/v1/auth/import-curl", "/auth/import-curl"):

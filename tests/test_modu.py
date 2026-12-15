@@ -384,6 +384,33 @@ class TestUnifiedGatewayAndMCP(unittest.TestCase):
         self.assertTrue(any(it.get("tool_calls", 0) == 1 for it in act))
         self.assertTrue(any(it.get("session_reused") is True for it in act))
 
+        # 5. Citation style API + Aurora parser/citation formatter
+        st_c, _, d_c = self._post("/v1/config/citations", {"style": "strip"})
+        self.assertEqual(st_c, 200)
+        self.assertEqual(d_c["citation_style"], "strip")
+        from modu_cli.providers.eeum import _AuroraState, format_citations
+        smap = {"1": {"url": "https://v.daum.net/1"}, "4": {"url": "https://v.daum.net/4"}}
+        raw_txt = "핵심 요약입니다. [cite-1][cite-4]"
+        self.assertEqual(format_citations(raw_txt, smap, "links"), "핵심 요약입니다. [1](https://v.daum.net/1) [4](https://v.daum.net/4)")
+        self.assertEqual(format_citations(raw_txt, smap, "strip"), "핵심 요약입니다.")
+        self.assertEqual(format_citations(raw_txt, smap, "raw"), raw_txt)
+        aur = _AuroraState()
+        aur.apply({
+            "kind": "patches",
+            "patches": [
+                {"op": "upsert_component", "component": {"component": "Column", "id": "root", "children": ["p1", "h1", "l1"]}},
+                {"op": "upsert_component", "component": {"component": "Text", "id": "p1", "text": "요약[^1]"}},
+                {"op": "upsert_component", "component": {"component": "Text", "id": "h1", "text": "세부", "variant": "h3"}},
+                {"op": "upsert_component", "component": {"component": "TextList", "id": "l1", "items": [{"text": "항목1[^4]"}]}},
+                {"op": "upsert_source", "id": "1", "source": {"title": "기사1", "url": "https://v.daum.net/1"}},
+                {"op": "upsert_source", "id": "4", "source": {"title": "기사4", "url": "https://v.daum.net/4"}},
+            ],
+        })
+        md_out = format_citations(aur.render_markdown(), aur.source_map, "links")
+        self.assertIn("[1](https://v.daum.net/1)", md_out)
+        self.assertIn("### 세부", md_out)
+        self.assertIn("- 항목1 [4](https://v.daum.net/4)", md_out)
+
 
 class TestLiveHealthcheck(unittest.TestCase):
     def _run(self, **gateway_chat: object) -> tuple:
