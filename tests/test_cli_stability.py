@@ -262,7 +262,7 @@ class TestCookieSync(CliCase):
         super().setUp()
         xdg = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: shutil.rmtree(xdg, ignore_errors=True))
-        patcher = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(xdg)})
+        patcher = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(xdg), "APPDATA": str(xdg)})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.src = xdg / "adot-cli" / "cookies.txt"
