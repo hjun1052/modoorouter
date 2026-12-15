@@ -5,11 +5,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -40,6 +42,13 @@ from .service import (
     start_service,
     stop_service,
     uninstall_service,
+)
+
+TALKTALK_NOTICE = (
+    "주의: 카카오 서비스 이용약관 제12조 2항 3호는 자동화 프로그램을 통한 기계적 접근을 이용 제한 사유로 정하고 있습니다. "
+    "톡톡박사를 이 프로그램으로 호출하면 카카오 계정의 이용이 제한될 수 있습니다.\n"
+    "톡톡박사는 기본 설정에서 자동 선택, race, council, compare에 포함되지 않습니다. "
+    "포함하려면 `mor config set talktalk_in_auto true`를 실행해 주세요."
 )
 
 SUBCOMMANDS = {
@@ -306,104 +315,114 @@ def _run_repl(router: ProviderRouter, provider: str = "auto", mode: str = "auto"
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
-        if not line:
-            continue
-        if line in ("/exit", "/quit", "/q"):
-            return 0
-        if line == "/help":
-            print("  /model [id]                 오픈라우터식 모델 전환 (예: mor/auto, mor/auto:council, skt/adot-all, daum/eeumcube:quality)")
-            print("  /models                     사용 가능한 모델 목록 및 상태 확인")
-            print("  /p [auto|adot|eeum|talktalk] 프로바이더 전환 (인자 없으면 메뉴)")
-            print("  /mode [auto|speed|balanced|quality]  이음큐브 조사모드 전환")
-            print("  /race <질문>                가용 AI 동시 호출 후 가장 빠른 응답 즉시 채택")
-            print("  /compare <질문>             여러 AI에 동시에 질문해 나란히 비교")
-            print("  /sys [지침]                 시스템 프롬프트 설정 (인자 없으면 해제)")
-            print("  /trend                      실시간 트렌드 키워드")
-            print("  /tts <문장>                 NC 바르코 무료 한국어 TTS 재생")
-            print("  /stats                      프로바이더 요청/지연/쿨다운 통계")
-            print("  /new                        현재 대화 초기화")
-            print("  /status                     3사 연결/인증 상태 확인")
-            print("  /exit                       종료")
-            continue
-        if line == "/new":
-            conv_ids.clear()
-            print("새 대화를 시작합니다.")
-            continue
-        if line == "/models":
-            _handle_models(router, [])
-            continue
-        if line == "/stats":
-            print(json.dumps(router.stats(), ensure_ascii=False, indent=2))
-            continue
-        if line == "/model" or line.startswith("/model "):
-            arg = line[6:].strip()
-            if arg:
-                _, _, _, canon = resolve_model_spec(arg)
-                cur_model = canon
-                print(_c(f"✓ 모델 변경: {cur_model}", "32", sys.stdout))
-            else:
-                _handle_models(router, [])
-            continue
-        if line == "/sys" or line.startswith("/sys "):
-            cur_sys = line[4:].strip()
-            print(_c(f"✓ 시스템 프롬프트 {'설정됨' if cur_sys else '해제됨'}", "32", sys.stdout))
-            continue
-        if line == "/p" or line == "/provider" or line.startswith("/p ") or line.startswith("/provider "):
-            arg = line.split(None, 1)[1].strip().lower() if " " in line else ""
-            if arg in ("auto", "adot", "eeum", "talktalk", "toktok"):
-                cur_prov = "talktalk" if arg == "toktok" else arg
-                cur_model = None
-                print(_c(f"✓ 프로바이더 변경: {cur_prov}", "32", sys.stdout))
-            else:
-                cur_prov = _pick_provider(cur_prov)
-                cur_model = None
-            continue
-        if line == "/mode" or line.startswith("/mode "):
-            arg = line[5:].strip().lower()
-            if arg in OPTIMIZATION_MODES:
-                cur_mode = arg
-                print(_c(f"✓ 조사모드 변경: {cur_mode}", "32", sys.stdout))
-            else:
-                cur_mode = _pick_mode(cur_mode)
-            continue
-        if line.startswith("/race "):
-            q = line[6:].strip()
-            if q:
-                _handle_race(router, [q])
-            continue
-        if line.startswith("/compare "):
-            q = line[9:].strip()
-            if q:
-                _handle_compare(router, [q])
-            continue
-        if line == "/trend":
-            _handle_trend(router, [])
-            continue
-        if line == "/status":
-            _handle_status(router, [])
-            continue
-        if line.startswith("/tts "):
-            txt = line[5:].strip()
-            if txt:
-                with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tf:
-                    tmp = Path(tf.name)
-                try:
-                    tmp.write_bytes(router.eeum.text_to_speech_bytes(txt))
-                    _play_audio(tmp)
-                finally:
-                    try:
-                        tmp.unlink()
-                    except OSError:
-                        pass
-            continue
         try:
+            if not line:
+                continue
+            if line in ("/exit", "/quit", "/q"):
+                return 0
+            if line == "/help":
+                print("  /model [id]                 오픈라우터식 모델 전환 (예: mor/auto, mor/auto:council, skt/adot-all, daum/eeumcube:quality)")
+                print("  /models                     사용 가능한 모델 목록 및 상태 확인")
+                print("  /p [auto|adot|eeum|talktalk] 프로바이더 전환 (인자 없으면 메뉴)")
+                print("  /mode [auto|speed|balanced|quality]  이음큐브 조사모드 전환")
+                print("  /race <질문>                가용 AI 동시 호출 후 가장 빠른 응답 즉시 채택")
+                print("  /compare <질문>             여러 AI에 동시에 질문해 나란히 비교")
+                print("  /sys [지침]                 시스템 프롬프트 설정 (인자 없으면 해제)")
+                print("  /trend                      실시간 트렌드 키워드")
+                print("  /tts <문장>                 NC 바르코 무료 한국어 TTS 재생")
+                print("  /stats                      프로바이더 요청/지연/쿨다운 통계")
+                print("  /new                        현재 대화 초기화")
+                print("  /status                     3사 연결/인증 상태 확인")
+                print("  /exit                       종료")
+                continue
+            if line == "/new":
+                conv_ids.clear()
+                print("새 대화를 시작합니다.")
+                continue
+            if line == "/models":
+                _handle_models(router, [])
+                continue
+            if line == "/stats":
+                print(json.dumps(router.stats(), ensure_ascii=False, indent=2))
+                continue
+            if line == "/model" or line.startswith("/model "):
+                arg = line[6:].strip()
+                if arg:
+                    _, _, _, canon = resolve_model_spec(arg)
+                    cur_model = canon
+                    print(_c(f"✓ 모델 변경: {cur_model}", "32", sys.stdout))
+                else:
+                    _handle_models(router, [])
+                continue
+            if line == "/sys" or line.startswith("/sys "):
+                cur_sys = line[4:].strip()
+                print(_c(f"✓ 시스템 프롬프트 {'설정됨' if cur_sys else '해제됨'}", "32", sys.stdout))
+                continue
+            if line == "/p" or line == "/provider" or line.startswith("/p ") or line.startswith("/provider "):
+                arg = line.split(None, 1)[1].strip().lower() if " " in line else ""
+                if arg in ("auto", "adot", "eeum", "talktalk", "toktok"):
+                    cur_prov = "talktalk" if arg == "toktok" else arg
+                    cur_model = None
+                    print(_c(f"✓ 프로바이더 변경: {cur_prov}", "32", sys.stdout))
+                else:
+                    cur_prov = _pick_provider(cur_prov)
+                    cur_model = None
+                continue
+            if line == "/mode" or line.startswith("/mode "):
+                arg = line[5:].strip().lower()
+                if arg in OPTIMIZATION_MODES:
+                    cur_mode = arg
+                    print(_c(f"✓ 조사모드 변경: {cur_mode}", "32", sys.stdout))
+                else:
+                    cur_mode = _pick_mode(cur_mode)
+                continue
+            if line.startswith("/race "):
+                q = line[6:].strip()
+                if q:
+                    _handle_race(router, [q])
+                continue
+            if line.startswith("/compare "):
+                q = line[9:].strip()
+                if q:
+                    _handle_compare(router, [q])
+                continue
+            if line == "/trend":
+                _handle_trend(router, [])
+                continue
+            if line == "/status":
+                _handle_status(router, [])
+                continue
+            if line.startswith("/tts "):
+                txt = line[5:].strip()
+                if txt:
+                    with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tf:
+                        tmp = Path(tf.name)
+                    try:
+                        tmp.write_bytes(router.eeum.text_to_speech_bytes(txt))
+                        _play_audio(tmp)
+                    finally:
+                        try:
+                            tmp.unlink()
+                        except OSError:
+                            pass
+                continue
+            cmd = line.split(None, 1)[0]
+            if re.match(r"^/[A-Za-z?]+$", cmd):  # path-like input such as /etc/passwd is still a question
+                if cmd in ("/race", "/compare", "/tts"):
+                    print(_c(f"{cmd} 명령 뒤에 내용을 입력해 주세요.", "33", sys.stdout))
+                else:
+                    print(_c(f"알 수 없는 명령입니다: {cmd}. 사용할 수 있는 명령은 /help에서 확인해 주세요.", "33", sys.stdout))
+                continue
             full_q = f"[시스템 지침]\n{cur_sys}\n\n{line}" if cur_sys else line
             ckey = cur_model or cur_prov
             _, res = _run_turn(router, full_q, provider=cur_prov, conv_id=conv_ids.get(ckey), mode=cur_mode, model=cur_model)
             if res.conversation_id:
                 conv_ids[ckey] = res.conversation_id
-        except ModuAPIError as exc:
+        except (ModuAPIError, OSError) as exc:
             print(_c(f"오류: {exc}", "31", sys.stderr), file=sys.stderr)
+        except SystemExit:
+            # argparse already printed the usage error; keep the REPL alive
+            continue
         print()
 
 
@@ -750,6 +769,9 @@ def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
             except Exception:
                 pass
 
+    if router.talktalk.has_cookies():
+        print(_c("\n" + TALKTALK_NOTICE, "33", sys.stdout))
+
     # 3. Quick next steps
     print(_c("\n[3/3] 준비 완료!", "1;32", sys.stdout))
     print("  • 바로 질문하기     : modu \"안녕하세요!\"")
@@ -816,9 +838,34 @@ def _handle_config(router: ProviderRouter, rest: List[str]) -> int:
     if cmd == "set":
         val: Any = ns.value
         if ns.key == "fallback_order":
-            val = [x.strip().lower() for x in ns.value.split(",") if x.strip()]
+            names = [x for x in ns.value.split(",") if x.strip()]
+            if not names:
+                print("fallback_order에는 프로바이더 이름을 하나 이상 쉼표로 구분해 입력해야 합니다.", file=sys.stderr)
+                return 2
+            try:
+                val = list(dict.fromkeys(router.canonical_provider(x) for x in names))
+            except ModuAPIError as exc:
+                print(f"fallback_order를 저장하지 않았습니다. {exc}", file=sys.stderr)
+                return 2
         elif ns.key == "timeout":
-            val = max(10, int(ns.value))
+            try:
+                val = max(10, int(ns.value))
+            except ValueError:
+                print(f"timeout은 초 단위 정수여야 하는데 '{ns.value}'를 받았습니다.", file=sys.stderr)
+                return 2
+        elif ns.key == "citation_style":
+            val = ns.value.strip().lower()
+            if val not in ("links", "strip", "raw"):
+                print("citation_style은 links, strip, raw 중 하나여야 합니다.", file=sys.stderr)
+                return 2
+        elif ns.key == "talktalk_in_auto":
+            low = ns.value.strip().lower()
+            if low not in ("true", "false", "1", "0", "yes", "no", "on", "off"):
+                print("talktalk_in_auto는 true 또는 false로 입력해야 합니다.", file=sys.stderr)
+                return 2
+            val = low in ("true", "1", "yes", "on")
+            if val:
+                print(_c(TALKTALK_NOTICE.split("\n")[0], "33", sys.stderr), file=sys.stderr)
         cfg = save_user_config({ns.key: val}, router.config_dir)
         print(f"설정 저장 완료: {ns.key} = {val}")
         print(json.dumps(cfg, ensure_ascii=False, indent=2))
@@ -844,7 +891,7 @@ def _handle_compare(router: ProviderRouter, rest: List[str]) -> int:
                 indent=2,
             )
         )
-        return 0
+        return 0 if any(not r.error for r in results) else 1
     for r in results:
         hdr = f"=== {r.provider.upper()} ({r.latency_ms / 1000:.1f}s) ==="
         print(_c(hdr, "1;36", sys.stdout))
@@ -853,7 +900,7 @@ def _handle_compare(router: ProviderRouter, rest: List[str]) -> int:
         else:
             print(r.text or "(빈 응답)")
         print()
-    return 0
+    return 0 if any(not r.error for r in results) else 1
 
 
 def _handle_trend(router: ProviderRouter, rest: List[str]) -> int:
@@ -962,10 +1009,17 @@ def _sync_existing_cli_cookies(router: ProviderRouter) -> int:
         ("eeum", base / "eeumcube-cli" / "cookies.txt"),
     ]
     synced = 0
+    kept = 0
     for pname, src in mapping:
         if src.is_file():
             dest = router.get(pname).cookie_path
             dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest.is_file():
+                if dest.stat().st_mtime >= src.stat().st_mtime:
+                    print(f"  [skip]   {pname}: 이미 더 최근 쿠키가 있어 덮어쓰지 않습니다 ({dest})")
+                    kept += 1
+                    continue
+                shutil.copy2(dest, dest.with_name(dest.name + ".bak"))
             shutil.copy2(src, dest)
             try:
                 os.chmod(dest, 0o600)
@@ -975,7 +1029,7 @@ def _sync_existing_cli_cookies(router: ProviderRouter) -> int:
             synced += 1
         else:
             print(f"  [skip]   {pname}: 기존 쿠키 파일 없음 ({src})")
-    if synced == 0:
+    if synced == 0 and kept == 0:
         print("동기화할 기존 단독 CLI 쿠키를 찾지 못했습니다.")
     return 0
 
@@ -1027,6 +1081,8 @@ def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
             return 1
         prov.set_cookie_header(cookie_val)
         print(f"Firefox/Zen에서 {ns.provider} 쿠키를 가져와 저장했습니다.")
+        if prov is router.talktalk:
+            print(_c(TALKTALK_NOTICE, "33", sys.stdout))
         return 0
     if ns.action == "logout":
         prov.clear_session()
@@ -1039,6 +1095,8 @@ def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
         return 1
     prov.set_cookie_header(cookie_val)
     print(f"{ns.provider} 쿠키를 저장했습니다.")
+    if prov is router.talktalk:
+        print(_c(TALKTALK_NOTICE, "33", sys.stdout))
     return 0
 
 
@@ -1204,6 +1262,8 @@ def _handle_image(router: ProviderRouter, rest: List[str]) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
         saved.append(str(target))
+    if not saved:
+        print("생성된 이미지가 없어서 저장하지 못했습니다.", file=sys.stderr)
     if ns.as_json:
         print(json.dumps({"provider": "adot", "saved": saved, "count": len(saved), "text": res.get("text", "")}, ensure_ascii=False, indent=2))
     else:
@@ -1218,7 +1278,7 @@ def _handle_image(router: ProviderRouter, rest: List[str]) -> int:
             subprocess.Popen(["xdg-open", saved[0]])
         elif os.name == "nt":
             os.startfile(saved[0])  # type: ignore[attr-defined]
-    return 0
+    return 0 if saved else 1
 
 
 def _handle_omniroute(rest: List[str]) -> int:
@@ -1392,8 +1452,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return code
     except KeyboardInterrupt:
         return 130
-    except ModuAPIError as exc:
+    except (ModuAPIError, OSError, ValueError, EOFError) as exc:
         print(f"오류: {exc}", file=sys.stderr)
+        if os.environ.get("MODU_DEBUG"):
+            traceback.print_exc()
         return 1
 
 

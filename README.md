@@ -81,6 +81,8 @@ mor serve
 
 이음큐브 대화는 로그인 없이 5회까지 됩니다. 로그인하면 한도가 풀립니다.
 
+> **톡톡박사 사용 전에 알아 두세요.** 카카오 서비스 이용약관 제12조 2항 3호는 자동화 프로그램을 통한 기계적 접근을 이용 제한 사유로 정하고 있습니다. 모두라우터로 톡톡박사를 호출하면 카카오 계정의 이용이 제한될 수 있고, 책임은 사용자에게 있습니다. 그래서 톡톡박사는 로그인해도 자동 선택, `race`, `council`, `compare`에 들어가지 않습니다. 위험을 이해하고 포함하려면 `mor config set talktalk_in_auto true`를 실행합니다. `kakao/talktalk` 모델이나 `-p talktalk`로 직접 고르면 이 설정과 관계없이 호출됩니다.
+
 서비스를 직접 고르지 않아도 됩니다. 아래 모델을 쓰면 모두라우터가 고릅니다.
 
 | 모델 ID | 동작 |
@@ -114,7 +116,7 @@ Open WebUI, Cursor, Continue처럼 OpenAI 주소를 바꿀 수 있는 앱에도 
 mor mcp install
 ```
 
-설치된 앱을 찾아 MCP 도구 다섯 가지를 등록합니다.
+설치된 앱을 찾아 MCP 도구 아홉 가지를 등록합니다.
 
 | 도구 | 하는 일 |
 | --- | --- |
@@ -123,6 +125,10 @@ mor mcp install
 | `modu_models` | 모델과 상태 조회 |
 | `modu_trend` | 다음 실시간 트렌드 |
 | `modu_tts` | 한국어 음성 생성 |
+| `modu_generate_image` | 에이닷올로 이미지를 만들어 파일로 저장 |
+| `modu_transcribe_audio` | 오디오 파일을 한국어 글로 전사 |
+| `modu_manage_schedule` | 톡톡박사 예약 브리핑 관리 |
+| `modu_manage_memory` | 톡톡박사 장기 기억 관리 |
 
 ### 한국어 음성
 
@@ -167,9 +173,11 @@ mor tts "안녕하세요" -v mina -o hello.mp3 --play
 | `mor doctor` | 실행 환경 진단 |
 | `mor models` | 모델 목록 |
 | `mor trend` | 다음 실시간 트렌드 |
-| `mor service install` | 컴퓨터를 켤 때 서버 자동 실행 |
+| `mor service install` | 로그인할 때 서버 자동 실행 |
 | `mor key create` | 서버 접속용 API 키 발급 |
 | `mor update` | 최신 버전으로 업데이트 |
+
+`mor service install`로 등록한 서버는 컴퓨터를 켤 때가 아니라 로그인할 때 시작됩니다. Linux에서 로그아웃한 뒤에도 계속 실행하려면 `loginctl enable-linger`를 실행해 주세요.
 
 `modu`와 `modoorouter`로도 같은 명령을 실행할 수 있습니다.
 
@@ -182,6 +190,8 @@ mor tts "안녕하세요" -v mina -o hello.mp3 --play
 | `POST /v1/chat/completions` | 대화. 스트리밍과 도구 호출 지원 |
 | `POST /v1/responses` | OpenAI Responses API 형식 |
 | `POST /v1/audio/speech` | 한국어 음성 MP3 |
+| `POST /v1/audio/transcriptions` | 한국어 음성 전사 |
+| `POST /v1/images/generations` | 이미지 생성 |
 | `POST /v1/compare` | 여러 AI의 답 비교 |
 | `GET /v1/models` | 모델 목록 |
 | `GET /v1/trends` | 다음 실시간 트렌드 |
@@ -219,7 +229,7 @@ mor tts "안녕하세요" -v mina -o hello.mp3 --play
 <details>
 <summary><b>자동 전환은 어떻게 동작하나요?</b></summary>
 
-기본 순서는 에이닷올, 이음큐브, 톡톡박사입니다. 로그인하지 않은 톡톡박사는 건너뜁니다. 막힌 서비스는 잠시 뒤로 미룹니다. 한도 초과는 10분, 속도 제한은 1분, 서버 오류는 30초입니다. 순서는 대시보드에서 바꿀 수 있습니다.
+기본 순서는 에이닷올, 이음큐브, 톡톡박사입니다. 톡톡박사는 로그인했더라도 `talktalk_in_auto`를 켜기 전에는 건너뜁니다. 막힌 서비스는 잠시 뒤로 미룹니다. 한도 초과는 10분, 속도 제한은 1분, 서버 오류는 30초입니다. 순서는 대시보드에서 바꿀 수 있습니다.
 
 </details>
 
