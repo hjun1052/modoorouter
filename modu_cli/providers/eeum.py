@@ -299,6 +299,13 @@ class EeumProvider:
                             on_status(f"이음큐브 혼잡(HTTP {exc.code}) — {delay:.0f}초 후 재시도")
                         time.sleep(delay)
                         continue
+                    if exc.code == 403 and "anon_quota_exceeded" in err:
+                        raise ModuAPIError(
+                            "이음큐브 익명 무료 채팅 한도(5회)에 도달했습니다. "
+                            "`modu auth eeum login` 후 `modu auth eeum import-curl --clipboard`로 쿠키를 등록해 주세요.",
+                            provider="eeum",
+                            status=403,
+                        ) from exc
                     raise ModuAPIError(f"이음큐브 HTTP {exc.code}: {err[:200]}", provider="eeum", status=exc.code) from exc
                 finally:
                     try:

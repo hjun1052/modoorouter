@@ -9,12 +9,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import webbrowser
 from pathlib import Path
 from typing import Any, List, Optional
 
 from . import __version__
 from .mcp_server import ModuMCPServer, install_mcp_clients, mcp_clients_status, uninstall_mcp_clients
-from .providers import ModuAPIError, ProviderRouter, extract_cookie_from_curl
+from .providers import ModuAPIError, ProviderRouter, extract_cookie_from_curl, read_firefox_cookies
 from .providers.eeum import OPTIMIZATION_MODES, TTS_VOICES
 from .server import DEFAULT_HOST, DEFAULT_PORT, run_server
 from .service import (
@@ -386,10 +387,63 @@ def _handle_status(router: ProviderRouter, rest: List[str]) -> int:
     return 0
 
 
+_PROVIDER_LOGIN_INFO = {
+    "adot": (
+        "https://all.adot.ai/",
+        ("all.adot.ai", "adot.ai"),
+        "/api/me",
+    ),
+    "eeum": (
+        "https://logins.daum.net/accounts/loginform.do?url=https%3A%2F%2Feeumcube.daum.net%2Fmoai%3Fw%3Dai",
+        ("eeumcube.daum.net", "daum.net"),
+        "eeumcube.daum.net",
+    ),
+    "toktok": (
+        "https://ai4all.kakao.com/",
+        ("ai4all.kakao.com", "kakao.com"),
+        "/api/v1/users/me",
+    ),
+}
+
+
+def _sync_existing_cli_cookies(router: ProviderRouter) -> int:
+    """Import already-saved cookies from standalone adot-cli and eeumcube-cli config directories."""
+    base = Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming")) if os.name == "nt" else Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    mapping = [
+        ("adot", base / "adot-cli" / "cookies.txt"),
+        ("eeum", base / "eeumcube-cli" / "cookies.txt"),
+    ]
+    synced = 0
+    for pname, src in mapping:
+        if src.is_file():
+            dest = router.get(pname).cookie_path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+            try:
+                os.chmod(dest, 0o600)
+            except OSError:
+                pass
+            print(f"  [synced] {pname}: {src} -> {dest}")
+            synced += 1
+        else:
+            print(f"  [skip]   {pname}: 기존 쿠키 파일 없음 ({src})")
+    if synced == 0:
+        print("동기화할 기존 단독 CLI 쿠키를 찾지 못했습니다.")
+    return 0
+
+
 def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu auth", description="프로바이더별 쿠키 등록/초기화")
+    if rest and rest[0] == "sync":
+        return _sync_existing_cli_cookies(router)
+
+    p = argparse.ArgumentParser(prog="modu auth", description="프로바이더별 로그인/쿠키 관리 (adot · eeum · toktok · sync)")
     p.add_argument("provider", choices=["adot", "eeum", "toktok"])
-    p.add_argument("action", choices=["set-cookie", "import-curl", "logout", "status"], default="status", nargs="?")
+    p.add_argument(
+        "action",
+        choices=["status", "login", "set-cookie", "import-curl", "import-browser", "logout"],
+        default="status",
+        nargs="?",
+    )
     p.add_argument("value", nargs="?")
     p.add_argument("--clipboard", action="store_true")
     ns = p.parse_args(rest)
@@ -397,6 +451,34 @@ def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
     prov = router.get(ns.provider)
     if ns.action == "status":
         print(json.dumps(prov.status(), ensure_ascii=False, indent=2))
+        return 0
+    if ns.action == "login":
+        url, _, hint = _PROVIDER_LOGIN_INFO[ns.provider]
+        print(f"브라우저에서 {ns.provider} 로그인 페이지를 엽니다: {url}")
+        print(f"로그인 후 개발자 도구(Network 탭 -> {hint} 요청 우클릭 -> Copy as cURL) 복사 뒤:")
+        print(f"  modu auth {ns.provider} import-curl --clipboard")
+        print(f"(Firefox/Zen 사용 시: modu auth {ns.provider} import-browser firefox)")
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+        return 0
+    if ns.action == "import-browser":
+        browser = (ns.value or "firefox").strip().lower()
+        if browser not in ("firefox", "zen"):
+            print(
+                f"'{browser}' 브라우저는 OS 키체인/App-Bound 암호화 때문에 외부 직접 읽기가 제한됩니다.\n"
+                f"Copy as cURL 후 `modu auth {ns.provider} import-curl --clipboard`를 사용해 주세요.",
+                file=sys.stderr,
+            )
+            return 1
+        _, domains, _ = _PROVIDER_LOGIN_INFO[ns.provider]
+        cookie_val = read_firefox_cookies(domains)
+        if not cookie_val:
+            print(f"Firefox/Zen 프로필에서 {ns.provider} 쿠키를 찾지 못했습니다.", file=sys.stderr)
+            return 1
+        prov.set_cookie_header(cookie_val)
+        print(f"Firefox/Zen에서 {ns.provider} 쿠키를 가져와 저장했습니다.")
         return 0
     if ns.action == "logout":
         prov.clear_session()

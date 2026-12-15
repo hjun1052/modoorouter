@@ -6,6 +6,8 @@ import http.cookiejar
 import json
 import os
 import re
+import shutil
+import sqlite3
 import tempfile
 import threading
 import time
@@ -88,6 +90,51 @@ def extract_cookie_from_curl(raw: str) -> str:
     if "=" in raw and "\n" not in raw.strip():
         return raw.strip()
     return ""
+
+
+def read_firefox_cookies(domains: Tuple[str, ...]) -> str:
+    """Read unencrypted cookies for matching domains from local Firefox/Zen profiles (stdlib sqlite3 only)."""
+    home = Path.home()
+    roots = [
+        home / "Library" / "Application Support" / "Firefox" / "Profiles",
+        home / "Library" / "Application Support" / "zen" / "Profiles",
+        home / ".mozilla" / "firefox",
+        Path(os.environ.get("APPDATA") or (home / "AppData" / "Roaming")) / "Mozilla" / "Firefox" / "Profiles",
+    ]
+    db_files: List[Path] = []
+    for root in roots:
+        if root.is_dir():
+            db_files.extend(sorted(root.glob("*/cookies.sqlite"), key=lambda p: p.stat().st_mtime, reverse=True))
+    pairs: Dict[str, str] = {}
+    for db in db_files:
+        tmp_dir = tempfile.mkdtemp(prefix="modu_ff_")
+        try:
+            tmp_db = Path(tmp_dir) / "cookies.sqlite"
+            shutil.copy2(db, tmp_db)
+            for ext in ("-wal", "-shm"):
+                side = Path(str(db) + ext)
+                if side.is_file():
+                    shutil.copy2(side, Path(str(tmp_db) + ext))
+            conn = sqlite3.connect(str(tmp_db))
+            try:
+                cur = conn.cursor()
+                for dom in domains:
+                    cur.execute(
+                        "SELECT name, value FROM moz_cookies WHERE host = ? OR host LIKE ?",
+                        (dom, f"%.{dom.lstrip('.')}"),
+                    )
+                    for name, val in cur.fetchall():
+                        if name and val and name not in pairs:
+                            pairs[str(name)] = str(val)
+            finally:
+                conn.close()
+        except Exception:
+            continue
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        if pairs:
+            break
+    return "; ".join(f"{k}={v}" for k, v in pairs.items())
 
 
 def set_cookie_header(jar: http.cookiejar.MozillaCookieJar, raw_cookie: str, default_domain: str, host: str) -> None:
