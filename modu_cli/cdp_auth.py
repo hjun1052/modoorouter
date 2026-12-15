@@ -43,7 +43,6 @@ def detect_chromium_browsers() -> List[Tuple[str, str]]:
             ("Vivaldi", "/Applications/Vivaldi.app/Contents/MacOS/Vivaldi"),
             ("Naver Whale", "/Applications/Whale.app/Contents/MacOS/Whale"),
             ("Dia", "/Applications/Dia.app/Contents/MacOS/Dia"),
-            ("Cra", "/Applications/Cra.app/Contents/MacOS/Cra"),
             ("Opera", "/Applications/Opera.app/Contents/MacOS/Opera"),
             ("Chromium", "/Applications/Chromium.app/Contents/MacOS/Chromium"),
         ]
