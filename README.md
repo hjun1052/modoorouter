@@ -5,6 +5,7 @@
 # ModooRouter (모두라우터) — 한국 무료 AI 통합 API 게이트웨이 · CLI · MCP
 
 [![CI](https://github.com/hjun1052/modoorouter/actions/workflows/ci.yml/badge.svg)](https://github.com/hjun1052/modoorouter/actions/workflows/ci.yml)
+[![Live Healthcheck (Hourly)](https://github.com/hjun1052/modoorouter/actions/workflows/live-healthcheck.yml/badge.svg)](https://github.com/hjun1052/modoorouter/actions/workflows/live-healthcheck.yml)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Dependencies: Zero](https://img.shields.io/badge/dependencies-0%20(stdlib%20only)-2ea44f)](./pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
@@ -16,7 +17,7 @@
 
 ---
 
-## 핵심 기능 (v0.4.0)
+## 핵심 기능 (v0.5.0)
 
 - **OpenRouter 스타일 로컬 웹 대시보드 (`http://127.0.0.1:8790/`)**: 모델 카탈로그 & 상세 페이지, 실시간 SSE 스트리밍 채팅방, 3사 Compare Arena, 무료 한국어 TTS 스튜디오, Open WebUI·Cursor·Continue·Claude Desktop 앱별 연동 프리셋 내장
 - **OpenRouter 스타일 무료 한국어 AI API**:

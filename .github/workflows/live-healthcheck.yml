@@ -1,0 +1,29 @@
+name: Live Healthcheck
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: live-healthcheck
+  cancel-in-progress: true
+
+jobs:
+  healthcheck:
+    name: Hourly Live Provider Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run live upstream & gateway healthcheck
+        env:
+          MODU_TALKTALK_COOKIE: ${{ secrets.MODU_TALKTALK_COOKIE }}
+        run: python3 scripts/live_healthcheck.py
