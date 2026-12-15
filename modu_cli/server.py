@@ -545,7 +545,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             self._send_json(
                 200,
                 {
-                    "service": "modu-ai-cli",
+                    "service": "modoorouter",
                     "version": __version__,
                     "providers": router.stats(),
                     "fallback_order": router._default_order(),

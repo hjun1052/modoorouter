@@ -97,8 +97,8 @@ class ToktokProvider:
                 if exc.code == 401:
                     raise ModuAPIError(
                         "톡톡박사는 카카오 로그인 쿠키가 필요합니다. "
-                        "`modu auth toktok import-curl --clipboard`로 등록해 주세요.",
-                        provider="toktok",
+                        "`mor setup` 또는 `mor auth talktalk import-curl --clipboard`로 등록해 주세요.",
+                        provider="talktalk",
                         status=401,
                     ) from exc
                 raise ModuAPIError(f"톡톡박사 HTTP {exc.code}: {txt[:200]}", provider="toktok", status=exc.code) from exc
