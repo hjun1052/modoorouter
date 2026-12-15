@@ -10,6 +10,7 @@
 한 곳이 막히면 다른 곳이 이어서 답합니다.
 
 [![CI](https://github.com/hjun1052/modoorouter/actions/workflows/ci.yml/badge.svg)](https://github.com/hjun1052/modoorouter/actions/workflows/ci.yml)
+[![Live](https://github.com/hjun1052/modoorouter/actions/workflows/live-healthcheck.yml/badge.svg)](https://github.com/hjun1052/modoorouter/actions/workflows/live-healthcheck.yml)
 [![Release](https://img.shields.io/github/v/release/hjun1052/modoorouter?color=474bd1)](https://github.com/hjun1052/modoorouter/releases)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-474bd1)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-474bd1)](./LICENSE)
