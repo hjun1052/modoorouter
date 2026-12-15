@@ -50,7 +50,7 @@
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Linux, Windows",
         "programmingLanguage": "Python",
-        "softwareVersion": "0.1.0",
+        "softwareVersion": "0.2.0",
         "license": "https://opensource.org/licenses/MIT",
         "url": "https://hjun1052.github.io/modu-ai-cli/",
         "downloadUrl": "https://github.com/hjun1052/modu-ai-cli/releases",
@@ -117,7 +117,7 @@
       <a class="brand" href="#top" aria-label="모두의 AI CLI 홈">
         <span class="brand-mark">&gt;_</span>
         <span>모두의 AI CLI</span>
-        <span class="brand-sub">modu v0.1.0</span>
+        <span class="brand-sub">modu v0.2.0</span>
       </a>
       <nav class="nav-links" aria-label="주요 섹션">
         <a href="#providers">3사 프로바이더</a>
@@ -181,13 +181,13 @@
 
         <div class="cta-row">
           <a class="btn btn-primary" href="#quickstart">10초 설치 시작하기</a>
-          <a class="btn btn-ghost" href="https://github.com/hjun1052/modu-ai-cli/releases" target="_blank" rel="noopener">릴리즈 v0.1.0</a>
+          <a class="btn btn-ghost" href="https://github.com/hjun1052/modu-ai-cli/releases" target="_blank" rel="noopener">릴리즈 v0.2.0</a>
           <a class="btn btn-ghost" href="#compare">3사 기능 비교표</a>
         </div>
 
         <div class="quick-cmd">
           <span class="prompt">$</span>
-          <code id="hero-install-cmd">git clone https://github.com/hjun1052/modu-ai-cli.git &amp;&amp; ln -sf "$PWD/modu-ai-cli/modu.py" ~/.local/bin/modu</code>
+          <code id="hero-install-cmd">git clone https://github.com/hjun1052/modu-ai-cli.git &amp;&amp; ln -sf "$PWD/modu-ai-cli/bin/modu" ~/.local/bin/modu</code>
           <button class="copy-mini" type="button" data-copy-target="hero-install-cmd">복사</button>
         </div>
 
@@ -218,9 +218,9 @@
             </div>
 
             <div class="term-pane" data-term-pane="tts">
-              <div><span class="t-p">$</span> <span class="t-cmd">modu tts "안녕하세요, 모두의 AI CLI 무료 한국어 음성 합성입니다." -v heejung -o hello.mp3</span></div>
+              <div><span class="t-p">$</span> <span class="t-cmd">modu tts "안녕하세요, 모두의 AI CLI 무료 한국어 음성 합성입니다." -v mina -o hello.mp3</span></div>
               <div class="t-dim">▸ Provider: 다음 이음큐브 (NC 바르코 TTS · 무로그인 무료)</div>
-              <div class="t-dim">▸ Voice: heejung (차분한 여성) · Format: MP3</div>
+              <div class="t-dim">▸ Voice: mina (부드러운 여성) · Format: MP3</div>
               <div><span class="t-ok">✓ 저장 완료:</span> ./hello.mp3 (42.8 KB · 0.64s)</div>
               <br />
               <div><span class="t-p">$</span> <span class="t-cmd">modu trend</span></div>
@@ -231,8 +231,8 @@
             <div class="term-pane" data-term-pane="serve">
               <div><span class="t-p">$</span> <span class="t-cmd">modu serve --port 8790</span></div>
               <div><span class="t-ok">● 모두의 AI 통합 OpenAI 게이트웨이 실행 중:</span> http://127.0.0.1:8790/v1</div>
-              <div class="t-dim">   Models : modu-auto (자동 폴백), adot-all, eeumcube, eeumcube-quality, toktok</div>
-              <div class="t-dim">   Audio  : POST /v1/audio/speech (NC 바르코 한국어 TTS 무료)</div>
+              <div class="t-dim">   Models : modu/auto, modu/auto:fast, modu/auto:deep, modu/auto:race, skt/adot-all, daum/eeumcube:quality</div>
+              <div class="t-dim">   APIs   : /v1/chat/completions · /v1/responses · /v1/compare · /v1/audio/speech · /v1/stats</div>
               <div class="t-dim">   Trends : GET  /v1/trends (다음 실시간 트렌드)</div>
               <br />
               <div><span class="t-dim">[INFO] POST /v1/chat/completions model=modu-auto →</span> <span class="t-eeum">eeum(403 한도초과)</span> → <span class="t-adot">adot 자동 폴백 200 OK</span></div>
@@ -439,7 +439,7 @@
               <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
             </div>
             <h3>무료 한국어 TTS (<code>/v1/audio/speech</code>)</h3>
-            <p>이음큐브 NC 바르코 한국어 음성 5종(희정·수진·민수 등)을 로그인 없이 OpenAI TTS 호환 엔드포인트와 CLI로 무료 생성합니다.</p>
+            <p>이음큐브 NC 바르코 한국어 음성 5종(<code>mina</code>·<code>marceline</code>·<code>leila</code>·<code>lucas</code>·<code>mathias</code>)을 로그인 없이 OpenAI TTS 호환 엔드포인트와 CLI로 무료 생성합니다.</p>
           </div>
           <div class="b-card">
             <div class="b-icon" aria-hidden="true">
@@ -490,14 +490,15 @@
 <pre><code># 1. 클론 및 PATH 링크 (외부 패키지 설치 불필요)
 git clone https://github.com/hjun1052/modu-ai-cli.git
 mkdir -p ~/.local/bin
-ln -sf "$PWD/modu-ai-cli/modu.py" ~/.local/bin/modu
-chmod +x "$PWD/modu-ai-cli/modu.py"
+ln -sf "$PWD/modu-ai-cli/bin/modu" ~/.local/bin/modu
 
-# 2. 로그인 없이 즉시 사용
+# 2. 오픈라우터식 모델 호출 · 병렬 레이스 · 3사 비교 · 무료 TTS
 modu "한국 모두의 AI 3사 차이점 3줄 요약"
+modu -M daum/eeumcube:quality "2026 AI 반도체 동향"
+modu race "가장 빠른 AI가 먼저 답해줘"
 modu compare "파이썬 asyncio 장점 설명해줘"
-modu tts "안녕하세요, 무료 한국어 음성입니다." -o voice.mp3
-modu trend</code></pre>
+modu tts "안녕하세요, 무료 한국어 음성입니다." -v mina -o voice.mp3
+modu doctor</code></pre>
           </div>
 
           <div class="code-pane" data-code-pane="win">
@@ -506,12 +507,12 @@ git clone https://github.com/hjun1052/modu-ai-cli.git
 cd modu-ai-cli
 
 # 2. 바로 실행 (Python 3.9+ 표준 라이브러리만 사용)
-python modu.py "오늘 서울 날씨에 어울리는 점심 추천해줘"
-python modu.py compare "Rust vs Go 장단점"
-python modu.py serve --port 8790
+python -m modu_cli "오늘 서울 날씨에 어울리는 점심 추천해줘"
+python -m modu_cli compare "Rust vs Go 장단점"
+python -m modu_cli serve --port 8790
 
 # 3. Windows Task Scheduler 백그라운드 데몬 자동 등록
-python modu.py service install</code></pre>
+python -m modu_cli service install</code></pre>
           </div>
 
           <div class="code-pane" data-code-pane="sdk">
@@ -520,9 +521,10 @@ python modu.py service install</code></pre>
 # modu serve --port 8790 실행 후 기존 OpenAI SDK 그대로 사용
 client = OpenAI(base_url="http://127.0.0.1:8790/v1", api_key="modu")
 
-# 1. 자동 폴백 채팅 (modu-auto / adot-all / eeumcube-quality / toktok)
+# 1. OpenRouter 스타일 폴백 배열 & 자동 라우팅
 resp = client.chat.completions.create(
-    model="modu-auto",
+    model="modu/auto",
+    extra_body={"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/toktok"]},
     messages=[{"role": "user", "content": "한국어 RAG 파이프라인 설계 핵심 3가지"}],
 )
 print(resp.choices[0].message.content)
@@ -530,7 +532,7 @@ print(resp.choices[0].message.content)
 # 2. 무료 한국어 NC 바르코 TTS (OpenAI TTS API 드롭인 대체)
 speech = client.audio.speech.create(
     model="tts-1",
-    voice="heejung",
+    voice="mina",
     input="모두의 AI 게이트웨이로 무료 한국어 음성을 생성했습니다.",
 )
 speech.stream_to_file("briefing.mp3")</code></pre>
@@ -661,7 +663,7 @@ modu status</code></pre>
           <article class="seo-card">
             <h3>OpenAI TTS 대체재: 무료 한국어 NC 바르코 TTS</h3>
             <p>로컬 AI 비서나 뉴스 브리핑 봇을 만들 때 한국어 TTS API 비용은 의외로 큰 부담입니다. <code>modu-ai-cli</code>는 이음큐브에 내장된 <strong>NC 바르코(Varco) 한국어 TTS</strong>를 표준 OpenAI <code>POST /v1/audio/speech</code> 규격으로 노출합니다.</p>
-            <p>로그인이나 API 키 없이도 <code>heejung</code>, <code>sujin</code> 등 5가지 자연스러운 한국어 목소리를 MP3로 즉시 합성할 수 있어, Open WebUI나 개인 음성 비서에 드롭인 교체가 가능합니다.</p>
+            <p>로그인이나 API 키 없이도 <code>mina</code>, <code>marceline</code>, <code>lucas</code> 등 5가지 자연스러운 한국어 목소리를 MP3로 즉시 합성할 수 있어, Open WebUI나 개인 음성 비서에 드롭인 교체가 가능합니다.</p>
           </article>
 
           <article class="seo-card">

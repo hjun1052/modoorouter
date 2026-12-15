@@ -49,7 +49,7 @@
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Linux, Windows",
         "programmingLanguage": "Python",
-        "softwareVersion": "0.1.0",
+        "softwareVersion": "0.2.0",
         "license": "https://opensource.org/licenses/MIT",
         "url": "https://hjun1052.github.io/modu-ai-cli/en/",
         "downloadUrl": "https://github.com/hjun1052/modu-ai-cli/releases",
@@ -96,7 +96,7 @@
       <a class="brand" href="#top" aria-label="modu-ai-cli Home">
         <span class="brand-mark">&gt;_</span>
         <span>modu-ai-cli</span>
-        <span class="brand-sub">v0.1.0</span>
+        <span class="brand-sub">v0.2.0</span>
       </a>
       <nav class="nav-links" aria-label="Sections">
         <a href="#providers">Providers</a>
@@ -160,13 +160,13 @@
 
         <div class="cta-row">
           <a class="btn btn-primary" href="#quickstart">10-Second Quickstart</a>
-          <a class="btn btn-ghost" href="https://github.com/hjun1052/modu-ai-cli/releases" target="_blank" rel="noopener">Release v0.1.0</a>
+          <a class="btn btn-ghost" href="https://github.com/hjun1052/modu-ai-cli/releases" target="_blank" rel="noopener">Release v0.2.0</a>
           <a class="btn btn-ghost" href="#compare">Provider Matrix</a>
         </div>
 
         <div class="quick-cmd">
           <span class="prompt">$</span>
-          <code id="hero-install-cmd">git clone https://github.com/hjun1052/modu-ai-cli.git &amp;&amp; ln -sf "$PWD/modu-ai-cli/modu.py" ~/.local/bin/modu</code>
+          <code id="hero-install-cmd">git clone https://github.com/hjun1052/modu-ai-cli.git &amp;&amp; ln -sf "$PWD/modu-ai-cli/bin/modu" ~/.local/bin/modu</code>
           <button class="copy-mini" type="button" data-copy-target="hero-install-cmd">Copy</button>
         </div>
 
@@ -197,7 +197,7 @@
             </div>
 
             <div class="term-pane" data-term-pane="tts">
-              <div><span class="t-p">$</span> <span class="t-cmd">modu tts "안녕하세요, 무료 한국어 음성 합성입니다." -v heejung -o hello.mp3</span></div>
+              <div><span class="t-p">$</span> <span class="t-cmd">modu tts "안녕하세요, 무료 한국어 음성 합성입니다." -v mina -o hello.mp3</span></div>
               <div class="t-dim">▸ Provider: Daum EumCube (NC Varco Korean TTS · Free, No Login)</div>
               <div><span class="t-ok">✓ Saved:</span> ./hello.mp3 (42.8 KB · 0.64s)</div>
               <br />
@@ -449,23 +449,24 @@
 <pre><code># 1. Clone and symlink (zero pip dependencies)
 git clone https://github.com/hjun1052/modu-ai-cli.git
 mkdir -p ~/.local/bin
-ln -sf "$PWD/modu-ai-cli/modu.py" ~/.local/bin/modu
-chmod +x "$PWD/modu-ai-cli/modu.py"
+ln -sf "$PWD/modu-ai-cli/bin/modu" ~/.local/bin/modu
 
-# 2. Start chatting, comparing, and synthesizing Korean speech immediately
+# 2. OpenRouter-style routing, race, compare, and free Korean TTS
 modu "Summarize Korea's AI-for-All initiative"
+modu -M daum/eeumcube:quality "2026 AI chip trends"
+modu race "Fastest Korean AI answer"
 modu compare "Compare FastAPI vs Flask"
-modu tts "안녕하세요, 모두의 AI 무료 음성입니다." -o voice.mp3
-modu trend</code></pre>
+modu tts "안녕하세요, 모두의 AI 무료 음성입니다." -v mina -o voice.mp3
+modu doctor</code></pre>
           </div>
 
           <div class="code-pane" data-code-pane="win">
 <pre><code>git clone https://github.com/hjun1052/modu-ai-cli.git
 cd modu-ai-cli
 
-python modu.py "Hello from Windows!"
-python modu.py serve --port 8790
-python modu.py service install</code></pre>
+python -m modu_cli "Hello from Windows!"
+python -m modu_cli serve --port 8790
+python -m modu_cli service install</code></pre>
           </div>
 
           <div class="code-pane" data-code-pane="sdk">
@@ -474,14 +475,15 @@ python modu.py service install</code></pre>
 client = OpenAI(base_url="http://127.0.0.1:8790/v1", api_key="modu")
 
 resp = client.chat.completions.create(
-    model="modu-auto",
+    model="modu/auto",
+    extra_body={"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/toktok"]},
     messages=[{"role": "user", "content": "Give me 3 tips for Korean RAG pipelines."}],
 )
 print(resp.choices[0].message.content)
 
 speech = client.audio.speech.create(
     model="tts-1",
-    voice="heejung",
+    voice="mina",
     input="안녕하세요. 무료 한국어 음성 합성 테스트입니다.",
 )
 speech.stream_to_file("briefing.mp3")</code></pre>

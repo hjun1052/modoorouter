@@ -7,6 +7,7 @@ import http.cookiejar
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -18,6 +19,7 @@ from . import (
     USER_AGENT,
     ChatResponse,
     ModuAPIError,
+    atomic_save_cookiejar,
     atomic_write_text,
     load_json_file,
     set_cookie_header,
@@ -118,17 +120,18 @@ class EeumProvider:
             except Exception:
                 pass
         self._opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        self._io_lock = threading.RLock()
 
     def save_cookies(self) -> None:
-        self.config_dir.mkdir(parents=True, exist_ok=True)
-        self.jar.save(ignore_discard=True, ignore_expires=True)
-        try:
-            os.chmod(self.cookie_path, 0o600)
-        except OSError:
-            pass
+        with self._io_lock:
+            atomic_save_cookiejar(self.jar, self.cookie_path)
 
     def has_cookies(self) -> bool:
         return any(c.name == "__Host-ai_sid" for c in self.jar)
+
+    def is_logged_in(self) -> bool:
+        auth_names = {"HM_CU", "HTS", "PROF", "ALID", "LSID", "_kawlt", "_karmt"}
+        return any(c.name in auth_names for c in self.jar)
 
     def set_cookie_header(self, raw_cookie: str) -> None:
         host = urllib.parse.urlparse(self.base_url).hostname or "eeumcube.daum.net"
@@ -158,14 +161,17 @@ class EeumProvider:
                     exc.close()
                 except Exception:
                     pass
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ModuAPIError(f"이음큐브 세션 네트워크 오류: {exc}", provider="eeum") from exc
         self.save_cookies()
 
     def status(self) -> Dict[str, Any]:
         self.ensure_session()
+        logged_in = self.is_logged_in()
         return {
             "provider": "eeum",
-            "authenticated": False,
-            "anonymous": True,
+            "authenticated": logged_in,
+            "anonymous": not logged_in,
             "cookie_path": str(self.cookie_path),
         }
 
@@ -312,13 +318,21 @@ class EeumProvider:
                         exc.close()
                     except Exception:
                         pass
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if attempt < 2:
+                    time.sleep(1.5)
+                    continue
+                raise ModuAPIError(f"이음큐브 네트워크 오류: {exc}", provider="eeum") from exc
 
         out_text = final_text or "".join(streamed)
         if tid:
-            turns[tid] = turn
-            st["turns"] = turns
-            st["last_conversation_id"] = tid
-            atomic_write_text(self.state_path, json.dumps(st, ensure_ascii=False, indent=2))
+            with self._io_lock:
+                st = load_json_file(self.state_path)
+                turns = st.get("turns") if isinstance(st.get("turns"), dict) else {}
+                turns[tid] = turn
+                st["turns"] = turns
+                st["last_conversation_id"] = tid
+                atomic_write_text(self.state_path, json.dumps(st, ensure_ascii=False, indent=2))
         self.save_cookies()
         return ChatResponse(
             provider="eeum",
@@ -337,8 +351,11 @@ class EeumProvider:
             headers=self._headers("application/json", True),
             method="POST",
         )
-        with self._opener.open(req_t, timeout=15) as r:
-            tk = json.loads(r.read().decode("utf-8")).get("ticket")
+        try:
+            with self._opener.open(req_t, timeout=15) as r:
+                tk = json.loads(r.read().decode("utf-8")).get("ticket")
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ModuAPIError(f"트렌드 티켓 요청 실패: {exc}", provider="eeum") from exc
         if not tk:
             raise ModuAPIError("트렌드 티켓 발급 실패", provider="eeum")
         req = urllib.request.Request(
@@ -350,8 +367,11 @@ class EeumProvider:
                 "Authorization": f"Bearer {tk}",
             },
         )
-        with urllib.request.urlopen(req, timeout=15) as r:
-            data = json.loads(r.read().decode("utf-8"))
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                data = json.loads(r.read().decode("utf-8"))
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ModuAPIError(f"트렌드 조회 실패: {exc}", provider="eeum") from exc
         kws = [
             {
                 "rank": it.get("displayRank") or i,
@@ -384,8 +404,11 @@ class EeumProvider:
                 headers=self._headers("application/json", True),
                 method="POST",
             )
-            with self._opener.open(req_t, timeout=15) as r:
-                tk = json.loads(r.read().decode("utf-8")).get("ticket")
+            try:
+                with self._opener.open(req_t, timeout=15) as r:
+                    tk = json.loads(r.read().decode("utf-8")).get("ticket")
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+                raise ModuAPIError(f"TTS 티켓 요청 실패: {exc}", provider="eeum") from exc
             if not tk:
                 raise ModuAPIError("TTS 티켓 발급 실패", provider="eeum")
             body = json.dumps(
@@ -410,8 +433,11 @@ class EeumProvider:
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=30) as r:
-                res = json.loads(r.read().decode("utf-8"))
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    res = json.loads(r.read().decode("utf-8"))
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+                raise ModuAPIError(f"TTS 합성 요청 실패: {exc}", provider="eeum") from exc
             b64 = ((res.get("data") or {}).get("audio")) if isinstance(res, dict) else None
             if not b64:
                 raise ModuAPIError("TTS 응답에 audio 데이터가 없습니다.", provider="eeum")

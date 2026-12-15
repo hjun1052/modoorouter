@@ -1,7 +1,8 @@
-"""Unified provider types, shared HTTP/cookie helpers, and auto-fallback router."""
+"""Unified provider types, shared HTTP/cookie helpers, OpenRouter-style model resolver, and circuit-breaker router."""
 
 from __future__ import annotations
 
+import concurrent.futures
 import http.cookiejar
 import json
 import os
@@ -14,12 +15,183 @@ import time
 import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+
+# OpenRouter-style canonical model catalog
+MODEL_CATALOG: List[Dict[str, Any]] = [
+    {
+        "id": "modu/auto",
+        "aliases": ["modu-auto", "auto", "openrouter/auto"],
+        "provider": "auto",
+        "mode": "auto",
+        "owned_by": "modu-ai-cli",
+        "name": "Modu Auto Router (자동 폴백)",
+        "description": "에이닷올 → 이음큐브 → 톡톡박사 순 자동 폴백 라우터 (403/429 서킷 브레이커 내장)",
+        "capabilities": ["chat", "search", "fallback"],
+        "context_length": 32768,
+    },
+    {
+        "id": "modu/auto:fast",
+        "aliases": ["modu-fast"],
+        "provider": "auto",
+        "mode": "speed",
+        "order": ["adot", "eeum", "toktok"],
+        "owned_by": "modu-ai-cli",
+        "name": "Modu Auto Fast (저지연 우선)",
+        "description": "빠른 응답 우선 자동 폴백 라우터",
+        "capabilities": ["chat", "fast", "fallback"],
+        "context_length": 32768,
+    },
+    {
+        "id": "modu/auto:deep",
+        "aliases": ["modu-deep", "modu-quality"],
+        "provider": "auto",
+        "mode": "quality",
+        "order": ["eeum", "adot", "toktok"],
+        "owned_by": "modu-ai-cli",
+        "name": "Modu Auto Deep (깊은 조사 우선)",
+        "description": "이음큐브 깊은 조사(quality) 우선, 한도 초과 시 에이닷올 자동 폴백",
+        "capabilities": ["chat", "search", "reasoning", "fallback"],
+        "context_length": 32768,
+    },
+    {
+        "id": "modu/auto:race",
+        "aliases": ["modu-race"],
+        "provider": "race",
+        "mode": "speed",
+        "owned_by": "modu-ai-cli",
+        "name": "Modu Race (병렬 최속 응답)",
+        "description": "가용 프로바이더에 동시 요청해 가장 먼저 완료된 응답을 즉시 반환",
+        "capabilities": ["chat", "fast", "race"],
+        "context_length": 32768,
+    },
+    {
+        "id": "skt/adot-all",
+        "aliases": ["adot-all", "adot", "skt/adot"],
+        "provider": "adot",
+        "mode": "auto",
+        "owned_by": "skt-adot",
+        "name": "SKT 에이닷올 (A.ll)",
+        "description": "무로그인 즉시 사용 가능한 SKT 에이닷올 (안정적인 기본 폴백 엔진)",
+        "capabilities": ["chat", "search"],
+        "context_length": 32768,
+    },
+    {
+        "id": "daum/eeumcube",
+        "aliases": ["eeumcube", "eeum", "daum/eeum"],
+        "provider": "eeum",
+        "mode": "auto",
+        "owned_by": "daum-eeumcube",
+        "name": "다음 이음큐브 (자동 조사)",
+        "description": "질문에 맞춰 속도와 깊이를 자동 조절하는 다음 이음큐브",
+        "capabilities": ["chat", "search", "tts", "trends"],
+        "context_length": 32768,
+    },
+    {
+        "id": "daum/eeumcube:speed",
+        "aliases": ["eeumcube-speed", "eeum:speed"],
+        "provider": "eeum",
+        "mode": "speed",
+        "owned_by": "daum-eeumcube",
+        "name": "다음 이음큐브 (빠르게)",
+        "description": "짧은 조사로 빠르게 응답하는 이음큐브 speed 모드",
+        "capabilities": ["chat", "search", "fast"],
+        "context_length": 32768,
+    },
+    {
+        "id": "daum/eeumcube:balanced",
+        "aliases": ["eeumcube-balanced", "eeum:balanced"],
+        "provider": "eeum",
+        "mode": "balanced",
+        "owned_by": "daum-eeumcube",
+        "name": "다음 이음큐브 (균형)",
+        "description": "검색 깊이와 속도의 균형을 맞춘 이음큐브 balanced 모드",
+        "capabilities": ["chat", "search"],
+        "context_length": 32768,
+    },
+    {
+        "id": "daum/eeumcube:quality",
+        "aliases": ["eeumcube-quality", "eeum:quality", "eeumcube-deep"],
+        "provider": "eeum",
+        "mode": "quality",
+        "owned_by": "daum-eeumcube",
+        "name": "다음 이음큐브 (깊게 / Deep Research)",
+        "description": "더 많은 웹 소스를 교차 조사하는 이음큐브 quality 모드",
+        "capabilities": ["chat", "search", "reasoning"],
+        "context_length": 32768,
+    },
+    {
+        "id": "kakao/toktok",
+        "aliases": ["toktok", "kakao", "kakao/ai4all"],
+        "provider": "toktok",
+        "mode": "auto",
+        "owned_by": "kakao-ai4all",
+        "name": "카카오 톡톡박사 (ai4all)",
+        "description": "카카오 계정 쿠키 기반 개인화 메모리·예약 브리핑 AI",
+        "capabilities": ["chat", "memory", "schedules"],
+        "context_length": 32768,
+    },
+    {
+        "id": "nc/varco-tts",
+        "aliases": ["tts-1", "tts-1-hd", "varco-tts"],
+        "provider": "eeum",
+        "mode": "tts",
+        "owned_by": "nc-varco-eeumcube",
+        "name": "NC 바르코 한국어 TTS (무료)",
+        "description": "무로그인 무료 한국어 5종 음성 합성 (/v1/audio/speech)",
+        "capabilities": ["tts"],
+        "context_length": 0,
+    },
+]
+
+_MODEL_LOOKUP: Dict[str, Dict[str, Any]] = {}
+for _entry in MODEL_CATALOG:
+    _MODEL_LOOKUP[_entry["id"].lower()] = _entry
+    for _alias in _entry.get("aliases", []):
+        _MODEL_LOOKUP[_alias.lower()] = _entry
+
+
+def resolve_model_spec(model: Optional[str]) -> Tuple[str, str, Optional[List[str]], str]:
+    """Resolve an OpenRouter/OpenAI model name into (provider, mode, order_override, canonical_id).
+
+    Supports:
+    - Canonical IDs: `modu/auto`, `skt/adot-all`, `daum/eeumcube:quality`, `kakao/toktok`, `modu/auto:race`
+    - Legacy aliases: `modu-auto`, `adot-all`, `eeumcube-quality`, `toktok`
+    - Suffix modifiers: `:fast`, `:speed`, `:balanced`, `:quality`, `:deep`, `:online`, `:race`
+    """
+    raw = (model or "modu/auto").strip()
+    key = raw.lower()
+    if key in _MODEL_LOOKUP:
+        e = _MODEL_LOOKUP[key]
+        return e["provider"], e["mode"], list(e["order"]) if e.get("order") else None, e["id"]
+
+    # Handle dynamic `:suffix` (e.g. `skt/adot-all:online`, `eeum:fast`, `auto:deep`)
+    if ":" in key:
+        base, suffix = key.rsplit(":", 1)
+        if base in _MODEL_LOOKUP:
+            e = _MODEL_LOOKUP[base]
+            prov = e["provider"]
+            mode = e["mode"]
+            order = list(e["order"]) if e.get("order") else None
+            if suffix in ("fast", "speed"):
+                mode = "speed"
+            elif suffix == "balanced":
+                mode = "balanced"
+            elif suffix in ("quality", "deep", "reasoning"):
+                mode = "quality"
+                if prov == "auto":
+                    order = ["eeum", "adot", "toktok"]
+            elif suffix == "race":
+                prov = "race"
+                mode = "speed"
+            return prov, mode, order, f"{e['id']}:{suffix}"
+
+    return "auto", "auto", None, "modu/auto"
 
 
 class ModuAPIError(RuntimeError):
@@ -44,6 +216,9 @@ class ChatResponse:
     sources: List[Dict[str, str]] = field(default_factory=list)
     latency_ms: int = 0
     error: Optional[str] = None
+    model: str = ""
+    fallback_used: bool = False
+    attempts: List[Dict[str, Any]] = field(default_factory=list)
 
 
 def get_config_dir() -> Path:
@@ -67,6 +242,27 @@ def atomic_write_text(path: Path, text: str, mode: int = 0o600) -> None:
             fh.write(text)
         try:
             os.chmod(tmp, mode)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def atomic_save_cookiejar(jar: http.cookiejar.MozillaCookieJar, path: Path) -> None:
+    """Save a MozillaCookieJar atomically so concurrent threads never corrupt cookies.txt."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    os.close(fd)
+    tmp = Path(tmp_name)
+    try:
+        jar.save(str(tmp), ignore_discard=True, ignore_expires=True)
+        try:
+            os.chmod(tmp, 0o600)
         except OSError:
             pass
         os.replace(tmp, path)
@@ -180,8 +376,35 @@ def load_json_file(path: Path) -> Dict[str, Any]:
         return {}
 
 
+DEFAULT_USER_CONFIG: Dict[str, Any] = {
+    "default_model": "modu/auto",
+    "fallback_order": ["adot", "eeum", "toktok"],
+    "default_voice": "mina",
+    "timeout": 90,
+}
+
+
+def load_user_config(config_dir: Optional[Path] = None) -> Dict[str, Any]:
+    cfg_path = (config_dir or get_config_dir()) / "config.json"
+    saved = load_json_file(cfg_path)
+    out = dict(DEFAULT_USER_CONFIG)
+    for k, v in saved.items():
+        if k in DEFAULT_USER_CONFIG and v is not None:
+            out[k] = v
+    return out
+
+
+def save_user_config(updates: Dict[str, Any], config_dir: Optional[Path] = None) -> Dict[str, Any]:
+    cfg_dir = config_dir or get_config_dir()
+    cfg_path = cfg_dir / "config.json"
+    cur = load_user_config(cfg_dir)
+    cur.update(updates)
+    atomic_write_text(cfg_path, json.dumps(cur, ensure_ascii=False, indent=2) + "\n")
+    return cur
+
+
 class ProviderRouter:
-    """Routes chat requests to a specific provider or auto-falls back across free providers."""
+    """OpenRouter-grade router with model resolution, circuit-breaker cooldowns, fallbacks, and parallel race."""
 
     def __init__(self, config_dir: Optional[Path] = None) -> None:
         from .adot import AdotProvider
@@ -189,13 +412,22 @@ class ProviderRouter:
         from .toktok import ToktokProvider
 
         self.config_dir = config_dir or get_config_dir()
-        self.adot = AdotProvider(config_dir=self.config_dir / "adot")
-        self.eeum = EeumProvider(config_dir=self.config_dir / "eeum")
-        self.toktok = ToktokProvider(config_dir=self.config_dir / "toktok")
+        self.user_config = load_user_config(self.config_dir)
+        timeout = int(self.user_config.get("timeout") or 90)
+        self.adot = AdotProvider(config_dir=self.config_dir / "adot", timeout=timeout)
+        self.eeum = EeumProvider(config_dir=self.config_dir / "eeum", timeout=timeout)
+        self.toktok = ToktokProvider(config_dir=self.config_dir / "toktok", timeout=timeout)
         self._map: Dict[str, Any] = {
             "adot": self.adot,
             "eeum": self.eeum,
             "toktok": self.toktok,
+        }
+        self._health_lock = threading.Lock()
+        self._cooldown_until: Dict[str, float] = {}
+        self._cooldown_reason: Dict[str, str] = {}
+        self._stats: Dict[str, Dict[str, Any]] = {
+            name: {"requests": 0, "successes": 0, "failures": 0, "total_latency_ms": 0, "last_error": None}
+            for name in self._map
         }
 
     def get(self, name: str) -> Any:
@@ -204,49 +436,270 @@ class ProviderRouter:
             return self._map[key]
         raise ModuAPIError(f"알 수 없는 프로바이더: {name} (가능: auto, adot, eeum, toktok)")
 
+    def is_in_cooldown(self, pname: str) -> bool:
+        with self._health_lock:
+            until = self._cooldown_until.get(pname, 0.0)
+            if until > time.monotonic():
+                return True
+            if pname in self._cooldown_until:
+                self._cooldown_until.pop(pname, None)
+                self._cooldown_reason.pop(pname, None)
+            return False
+
+    def clear_cooldown(self, pname: Optional[str] = None) -> None:
+        with self._health_lock:
+            if pname:
+                self._cooldown_until.pop(pname, None)
+                self._cooldown_reason.pop(pname, None)
+            else:
+                self._cooldown_until.clear()
+                self._cooldown_reason.clear()
+
+    def _record_success(self, pname: str, latency_ms: int) -> None:
+        with self._health_lock:
+            st = self._stats[pname]
+            st["requests"] += 1
+            st["successes"] += 1
+            st["total_latency_ms"] += max(0, latency_ms)
+            st["last_error"] = None
+            self._cooldown_until.pop(pname, None)
+            self._cooldown_reason.pop(pname, None)
+
+    def _record_failure(self, pname: str, exc: Exception) -> None:
+        status = getattr(exc, "status", None)
+        cooldown_sec = 0.0
+        if status == 403 and ("한도" in str(exc) or "quota" in str(exc).lower()):
+            cooldown_sec = 600.0
+        elif status == 429:
+            cooldown_sec = 60.0
+        elif status in (500, 502, 503, 504):
+            cooldown_sec = 30.0
+        elif status == 401:
+            cooldown_sec = 300.0
+        with self._health_lock:
+            st = self._stats[pname]
+            st["requests"] += 1
+            st["failures"] += 1
+            st["last_error"] = str(exc)[:200]
+            if cooldown_sec > 0:
+                self._cooldown_until[pname] = time.monotonic() + cooldown_sec
+                self._cooldown_reason[pname] = f"HTTP {status}"
+
+    def stats(self) -> Dict[str, Any]:
+        now = time.monotonic()
+        out: Dict[str, Any] = {}
+        with self._health_lock:
+            for pname, st in self._stats.items():
+                succ = st["successes"]
+                rem = max(0, int(self._cooldown_until.get(pname, 0.0) - now))
+                out[pname] = {
+                    "requests": st["requests"],
+                    "successes": succ,
+                    "failures": st["failures"],
+                    "avg_latency_ms": int(st["total_latency_ms"] / succ) if succ else 0,
+                    "cooldown_remaining_sec": rem,
+                    "cooldown_reason": self._cooldown_reason.get(pname) if rem > 0 else None,
+                    "last_error": st["last_error"],
+                }
+        return out
+
+    def _default_order(self, override: Optional[Sequence[str]] = None) -> List[str]:
+        raw = list(override) if override else list(self.user_config.get("fallback_order") or ["adot", "eeum", "toktok"])
+        order: List[str] = []
+        for p in raw:
+            k = p.strip().lower()
+            if k in self._map and k not in order:
+                if k == "toktok" and not self.toktok.has_cookies():
+                    continue
+                order.append(k)
+        if not order:
+            order = ["adot", "eeum"]
+        # Move providers currently in cooldown to the end (still tried as last resort if all cooled down)
+        healthy = [p for p in order if not self.is_in_cooldown(p)]
+        cooled = [p for p in order if self.is_in_cooldown(p)]
+        return healthy + cooled
+
+    def race(
+        self,
+        prompt: str,
+        providers: Optional[List[str]] = None,
+        mode: str = "speed",
+    ) -> ChatResponse:
+        """Query available providers in parallel and return the first successful non-empty response."""
+        targets = providers or self._default_order()
+        if not targets:
+            raise ModuAPIError("호출 가능한 프로바이더가 없습니다.")
+
+        ex = concurrent.futures.ThreadPoolExecutor(max_workers=len(targets))
+        future_map = {}
+        for pname in targets:
+            prov = self.get(pname)
+            future_map[ex.submit(prov.chat, prompt, None, mode)] = pname
+
+        attempts: List[Dict[str, Any]] = []
+        last_err: Optional[Exception] = None
+        try:
+            for fut in concurrent.futures.as_completed(future_map):
+                pname = future_map[fut]
+                try:
+                    res = fut.result()
+                    if res.text:
+                        self._record_success(pname, res.latency_ms)
+                        res.model = "modu/auto:race"
+                        res.attempts = attempts + [{"provider": pname, "ok": True, "latency_ms": res.latency_ms}]
+                        return res
+                    err = ModuAPIError(res.error or f"{pname} 빈 응답", provider=pname)
+                    self._record_failure(pname, err)
+                    attempts.append({"provider": pname, "ok": False, "error": str(err)})
+                    last_err = err
+                except Exception as exc:
+                    self._record_failure(pname, exc)
+                    attempts.append({"provider": pname, "ok": False, "error": str(exc)})
+                    last_err = exc
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
+
+        raise ModuAPIError(f"병렬 레이스 모든 프로바이더 실패: {last_err}")
+
     def chat(
         self,
         prompt: str,
         provider: str = "auto",
         conversation_id: Optional[str] = None,
         mode: str = "auto",
+        model: Optional[str] = None,
+        models: Optional[Sequence[str]] = None,
+        fallback_order: Optional[Sequence[str]] = None,
+        allow_fallbacks: bool = True,
         on_delta: Optional[Callable[[str], None]] = None,
         on_status: Optional[Callable[[str], None]] = None,
     ) -> ChatResponse:
-        key = (provider or "auto").strip().lower()
-        if key != "auto":
-            prov = self.get(key)
-            return prov.chat(
+        # 1) OpenRouter `models: [...]` explicit fallback list
+        if models:
+            chain: List[Tuple[str, str, str]] = []
+            for m in models:
+                mp, mm, morder, cid_label = resolve_model_spec(m)
+                if mp == "auto":
+                    for p in self._default_order(morder or fallback_order):
+                        chain.append((p, mm if mm != "auto" else mode, cid_label))
+                elif mp == "race":
+                    res = self.race(prompt, providers=self._default_order(fallback_order), mode=mm)
+                    if on_delta and res.text:
+                        on_delta(res.text)
+                    return res
+                else:
+                    chain.append((mp, mm if mm != "auto" else mode, cid_label))
+            return self._execute_chain(
                 prompt,
+                chain,
                 conversation_id=conversation_id,
-                mode=mode,
                 on_delta=on_delta,
                 on_status=on_status,
             )
 
-        # Auto-fallback order: adot (most stable no-login) -> eeum (no-login) -> toktok (if cookie configured)
-        order = ["adot", "eeum"]
-        if self.toktok.has_cookies():
-            order.append("toktok")
+        # 2) Resolve OpenRouter-style `model` if supplied
+        order_override = list(fallback_order) if fallback_order else None
+        canonical_model = model or ""
+        key = (provider or "auto").strip().lower()
+        eff_mode = mode
+        if model:
+            mp, mm, morder, canonical_model = resolve_model_spec(model)
+            key = mp
+            if eff_mode == "auto" and mm != "auto":
+                eff_mode = mm
+            if morder and not order_override:
+                order_override = morder
 
+        # 3) Parallel race mode
+        if key == "race":
+            res = self.race(prompt, providers=self._default_order(order_override), mode=eff_mode)
+            if on_delta and res.text:
+                on_delta(res.text)
+            return res
+
+        # 4) Direct single provider (or single provider + optional fallback when requested)
+        if key != "auto":
+            chain = [(key, eff_mode, canonical_model or key)]
+            if allow_fallbacks and order_override:
+                for p in self._default_order(order_override):
+                    if p != key:
+                        chain.append((p, eff_mode, canonical_model or p))
+            return self._execute_chain(
+                prompt,
+                chain,
+                conversation_id=conversation_id,
+                on_delta=on_delta,
+                on_status=on_status,
+            )
+
+        # 5) Auto-fallback chain
+        order = self._default_order(order_override)
+        chain = [(p, eff_mode, canonical_model or "modu/auto") for p in order]
+        return self._execute_chain(
+            prompt,
+            chain,
+            conversation_id=conversation_id,
+            on_delta=on_delta,
+            on_status=on_status,
+        )
+
+    def _execute_chain(
+        self,
+        prompt: str,
+        chain: Sequence[Tuple[str, str, str]],
+        conversation_id: Optional[str] = None,
+        on_delta: Optional[Callable[[str], None]] = None,
+        on_status: Optional[Callable[[str], None]] = None,
+    ) -> ChatResponse:
+        attempts: List[Dict[str, Any]] = []
         last_err: Optional[Exception] = None
-        for idx, pname in enumerate(order):
-            prov = self._map[pname]
+        seen_pairs: set = set()
+        deduped: List[Tuple[str, str, str]] = []
+        for item in chain:
+            pk = (item[0], item[1])
+            if pk not in seen_pairs:
+                seen_pairs.add(pk)
+                deduped.append(item)
+
+        for idx, (pname, pmode, mlabel) in enumerate(deduped):
+            prov = self.get(pname)
+            emitted = False
+
+            def _guarded_delta(chunk: str) -> None:
+                nonlocal emitted
+                emitted = True
+                if on_delta:
+                    on_delta(chunk)
+
             try:
                 if on_status and idx > 0:
-                    on_status(f"이전 프로바이더 오류로 {pname}으로 자동 전환 중...")
+                    on_status(f"이전 프로바이더 실패로 {pname}으로 자동 폴백 중...")
                 res = prov.chat(
                     prompt,
                     conversation_id=conversation_id if idx == 0 else None,
-                    mode=mode,
-                    on_delta=on_delta,
+                    mode=pmode,
+                    on_delta=_guarded_delta if on_delta else None,
                     on_status=on_status,
                 )
                 if res.text:
+                    self._record_success(pname, res.latency_ms)
+                    res.model = mlabel
+                    res.fallback_used = idx > 0
+                    res.attempts = attempts + [{"provider": pname, "ok": True, "latency_ms": res.latency_ms}]
                     return res
-                last_err = ModuAPIError(res.error or f"{pname} 빈 응답", provider=pname)
+                err = ModuAPIError(res.error or f"{pname} 빈 응답", provider=pname)
+                self._record_failure(pname, err)
+                attempts.append({"provider": pname, "ok": False, "error": str(err)})
+                last_err = err
+                if emitted:
+                    # Do not splice a second provider's text after partial stream output
+                    raise err
             except Exception as exc:
+                self._record_failure(pname, exc)
+                attempts.append({"provider": pname, "ok": False, "error": str(exc)})
                 last_err = exc
+                if emitted:
+                    raise ModuAPIError(f"{pname} 스트리밍 중 오류: {exc}", provider=pname) from exc
                 continue
         raise ModuAPIError(f"모든 프로바이더 호출 실패: {last_err}")
 
@@ -265,8 +718,10 @@ class ProviderRouter:
                 res = self.get(pname).chat(prompt, mode=mode)
                 if not res.latency_ms:
                     res.latency_ms = int((time.monotonic() - t0) * 1000)
+                self._record_success(pname, res.latency_ms)
                 results[pname] = res
             except Exception as exc:
+                self._record_failure(pname, exc)
                 results[pname] = ChatResponse(
                     provider=pname,
                     latency_ms=int((time.monotonic() - t0) * 1000),

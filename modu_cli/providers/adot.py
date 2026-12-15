@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -17,6 +18,7 @@ from . import (
     USER_AGENT,
     ChatResponse,
     ModuAPIError,
+    atomic_save_cookiejar,
     atomic_write_text,
     load_json_file,
     set_cookie_header,
@@ -52,14 +54,11 @@ class AdotProvider:
             except Exception:
                 pass
         self._opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        self._io_lock = threading.RLock()
 
     def save_cookies(self) -> None:
-        self.config_dir.mkdir(parents=True, exist_ok=True)
-        self.jar.save(ignore_discard=True, ignore_expires=True)
-        try:
-            os.chmod(self.cookie_path, 0o600)
-        except OSError:
-            pass
+        with self._io_lock:
+            atomic_save_cookiejar(self.jar, self.cookie_path)
 
     def has_cookies(self) -> bool:
         return len(self.jar) > 0
@@ -134,6 +133,8 @@ class AdotProvider:
                     exc.close()
                 except Exception:
                     pass
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ModuAPIError(f"에이닷올 익명 세션 네트워크 오류: {exc}", provider="adot") from exc
         self.save_cookies()
         return self._req_json("GET", "/api/me")
 
@@ -258,10 +259,13 @@ class AdotProvider:
                     exc.close()
                 except Exception:
                     pass
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ModuAPIError(f"에이닷올 스트림 네트워크 오류: {exc}", provider="adot") from exc
 
-        st = load_json_file(self.state_path)
-        st["last_conversation_id"] = cid
-        atomic_write_text(self.state_path, json.dumps(st, ensure_ascii=False, indent=2))
+        with self._io_lock:
+            st = load_json_file(self.state_path)
+            st["last_conversation_id"] = cid
+            atomic_write_text(self.state_path, json.dumps(st, ensure_ascii=False, indent=2))
         self.save_cookies()
         return ChatResponse(
             provider="adot",

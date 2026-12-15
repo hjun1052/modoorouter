@@ -1,4 +1,4 @@
-"""Unified OpenAI-compatible HTTP gateway for Korean '모두의 AI' (에이닷올 · 이음큐브 · 톡톡박사)."""
+"""OpenRouter-grade OpenAI-compatible HTTP gateway for Korean '모두의 AI' (에이닷올 · 이음큐브 · 톡톡박사)."""
 
 from __future__ import annotations
 
@@ -7,42 +7,32 @@ import json
 import os
 import threading
 import time
+import urllib.parse
 import uuid
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
-from .providers import ModuAPIError, ProviderRouter
+from .providers import MODEL_CATALOG, ModuAPIError, ProviderRouter, resolve_model_spec
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8790
 MAX_BODY_BYTES = 16 * 1024 * 1024
+MAX_SESSIONS = 500
 
-AVAILABLE_MODELS: List[Dict[str, Any]] = [
-    {"id": "modu-auto", "object": "model", "owned_by": "modu-ai-cli"},
-    {"id": "adot-all", "object": "model", "owned_by": "skt-adot"},
-    {"id": "eeumcube", "object": "model", "owned_by": "daum-eeumcube"},
-    {"id": "eeumcube-speed", "object": "model", "owned_by": "daum-eeumcube"},
-    {"id": "eeumcube-balanced", "object": "model", "owned_by": "daum-eeumcube"},
-    {"id": "eeumcube-quality", "object": "model", "owned_by": "daum-eeumcube"},
-    {"id": "toktok", "object": "model", "owned_by": "kakao-ai4all"},
-    {"id": "tts-1", "object": "model", "owned_by": "nc-varco-eeumcube"},
+# Keep legacy model IDs listed alongside OpenRouter-style canonical IDs for full client compatibility
+LEGACY_MODEL_IDS: List[Tuple[str, str]] = [
+    ("modu-auto", "modu-ai-cli"),
+    ("adot-all", "skt-adot"),
+    ("eeumcube", "daum-eeumcube"),
+    ("eeumcube-speed", "daum-eeumcube"),
+    ("eeumcube-balanced", "daum-eeumcube"),
+    ("eeumcube-quality", "daum-eeumcube"),
+    ("toktok", "kakao-ai4all"),
+    ("tts-1", "nc-varco-eeumcube"),
 ]
-
-MODEL_ROUTING: Dict[str, Tuple[str, str]] = {
-    "modu-auto": ("auto", "auto"),
-    "auto": ("auto", "auto"),
-    "adot": ("adot", "auto"),
-    "adot-all": ("adot", "auto"),
-    "eeum": ("eeum", "auto"),
-    "eeumcube": ("eeum", "auto"),
-    "eeumcube-speed": ("eeum", "speed"),
-    "eeumcube-balanced": ("eeum", "balanced"),
-    "eeumcube-quality": ("eeum", "quality"),
-    "toktok": ("toktok", "auto"),
-    "kakao": ("toktok", "auto"),
-}
 
 EFFORT_TO_MODE: Dict[str, str] = {
     "minimal": "speed",
@@ -57,15 +47,36 @@ def _extract_text(content: Any) -> str:
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        return "\n".join(
-            str(x.get("text") or "") if isinstance(x, dict) else str(x)
-            for x in content
-            if x
-        )
+        parts: List[str] = []
+        for x in content:
+            if isinstance(x, dict):
+                txt = x.get("text") or x.get("input_text") or ""
+                if txt:
+                    parts.append(str(txt))
+            elif x:
+                parts.append(str(x))
+        return "\n".join(parts)
     return "" if content is None else str(content)
 
 
-def build_prompt(messages: List[Dict[str, Any]], has_conv: bool = False) -> str:
+def _apply_stop(text: str, stop: Any) -> Tuple[str, str]:
+    """Trim text at the earliest stop sequence and return (trimmed_text, finish_reason)."""
+    if not stop or not text:
+        return text, "stop"
+    stops = [stop] if isinstance(stop, str) else [str(s) for s in stop if isinstance(s, str) and s]
+    cut = len(text)
+    for s in stops:
+        idx = text.find(s)
+        if idx != -1 and idx < cut:
+            cut = idx
+    return text[:cut], "stop"
+
+
+def build_prompt(
+    messages: List[Dict[str, Any]],
+    has_conv: bool = False,
+    json_mode: bool = False,
+) -> str:
     norm = [
         (str(m.get("role") or "user").lower(), _extract_text(m.get("content")).strip())
         for m in messages
@@ -76,9 +87,11 @@ def build_prompt(messages: List[Dict[str, Any]], has_conv: bool = False) -> str:
     if has_conv:
         for role, txt in reversed(norm):
             if role == "user":
-                return txt
+                return f"{txt}\n\n(반드시 유효한 JSON 객체만 출력하세요.)" if json_mode else txt
         return norm[-1][1]
     sys_p = [t for r, t in norm if r in ("system", "developer")]
+    if json_mode:
+        sys_p.append("반드시 마크다운 코드펜스나 부가 설명 없이 유효한 JSON 객체만 응답하세요.")
     conv = [(r, t) for r, t in norm if r not in ("system", "developer")]
     if not sys_p and len(conv) == 1:
         return conv[0][1]
@@ -91,6 +104,48 @@ def build_prompt(messages: List[Dict[str, Any]], has_conv: bool = False) -> str:
         parts.append("[이전 대화]\n" + "\n".join(f"{'사용자' if r == 'user' else '어시스턴트'}: {t}" for r, t in conv[:-1]))
         parts.append("[현재 질문]\n" + conv[-1][1])
     return "\n\n".join(parts)
+
+
+def build_models_payload(router: ProviderRouter) -> List[Dict[str, Any]]:
+    now = int(time.time())
+    stats = router.stats()
+    data: List[Dict[str, Any]] = []
+    seen: set = set()
+    for entry in MODEL_CATALOG:
+        mid = entry["id"]
+        seen.add(mid)
+        prov = entry["provider"]
+        st = stats.get(prov) if prov in stats else None
+        status = "cooldown" if (st and st.get("cooldown_remaining_sec", 0) > 0) else "ready"
+        if prov == "toktok" and not router.toktok.has_cookies():
+            status = "auth_required"
+        data.append(
+            {
+                "id": mid,
+                "object": "model",
+                "created": now,
+                "owned_by": entry["owned_by"],
+                "name": entry["name"],
+                "description": entry["description"],
+                "context_length": entry["context_length"],
+                "capabilities": entry["capabilities"],
+                "aliases": entry.get("aliases", []),
+                "pricing": {"prompt": "0", "completion": "0"},
+                "status": status,
+            }
+        )
+    for lid, owner in LEGACY_MODEL_IDS:
+        if lid not in seen:
+            data.append(
+                {
+                    "id": lid,
+                    "object": "model",
+                    "created": now,
+                    "owned_by": owner,
+                    "pricing": {"prompt": "0", "completion": "0"},
+                }
+            )
+    return data
 
 
 class ModuGatewayServer(ThreadingHTTPServer):
@@ -109,13 +164,31 @@ class ModuGatewayServer(ThreadingHTTPServer):
         self._router_factory = router_factory
         self._shared_router: Optional[ProviderRouter] = None if router_factory else ProviderRouter(config_dir=config_dir)
         self._lock = threading.Lock()
-        self._sessions: Dict[str, Tuple[str, str]] = {}
+        self._sessions: "OrderedDict[str, Tuple[str, str]]" = OrderedDict()
 
     def get_router(self) -> ProviderRouter:
         if self._router_factory is not None:
             return self._router_factory()
         assert self._shared_router is not None
         return self._shared_router
+
+    def remember_session(self, user_key: str, provider: str, conv_id: str) -> None:
+        if not user_key or not conv_id:
+            return
+        with self._lock:
+            self._sessions[user_key] = (provider, conv_id)
+            self._sessions.move_to_end(user_key)
+            while len(self._sessions) > MAX_SESSIONS:
+                self._sessions.popitem(last=False)
+
+    def lookup_session(self, user_key: str) -> Optional[Tuple[str, str]]:
+        if not user_key:
+            return None
+        with self._lock:
+            val = self._sessions.get(user_key)
+            if val:
+                self._sessions.move_to_end(user_key)
+            return val
 
 
 class ModuGatewayHandler(BaseHTTPRequestHandler):
@@ -127,19 +200,28 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
     def _cors(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, HEAD, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Modu-Conversation-Id")
-        self.send_header("Access-Control-Expose-Headers", "X-Modu-Provider, X-Modu-Conversation-Id")
+        self.send_header(
+            "Access-Control-Allow-Headers",
+            "Authorization, Content-Type, X-Modu-Conversation-Id, HTTP-Referer, X-Title",
+        )
+        self.send_header(
+            "Access-Control-Expose-Headers",
+            "X-Modu-Provider, X-Modu-Model, X-Modu-Latency-Ms, X-Modu-Fallback-Used, X-Modu-Conversation-Id",
+        )
 
     def _send_json(self, status: int, payload: Any, extra: Optional[Dict[str, str]] = None) -> None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self._cors()
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        for k, v in (extra or {}).items():
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.send_response(status)
+            self._cors()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _err(self, status: int, msg: str, typ: str = "api_error") -> None:
         self._send_json(status, {"error": {"message": msg, "type": typ}})
@@ -180,30 +262,244 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
 
     def do_HEAD(self) -> None:
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
-        self.send_response(200 if path in ("/health", "/v1/models") else 404)
+        self.send_response(200 if path in ("/", "/health", "/v1/health", "/v1/models") else 404)
         self._cors()
         self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
-        if path in ("/", "/health"):
-            self._send_json(200, {"status": "ok", "service": "modu-ai-cli", "version": __version__})
+        srv: ModuGatewayServer = self.server  # type: ignore[assignment]
+        if path in ("/", "/health", "/v1/health"):
+            self._send_json(
+                200,
+                {
+                    "status": "ok",
+                    "service": "modu-ai-cli",
+                    "version": __version__,
+                    "providers": srv.get_router().stats(),
+                },
+            )
             return
         if not self._auth_ok():
             return
+        router = srv.get_router()
         if path in ("/v1/models", "/models"):
-            now = int(time.time())
-            self._send_json(200, {"object": "list", "data": [{**m, "created": now} for m in AVAILABLE_MODELS]})
+            self._send_json(200, {"object": "list", "data": build_models_payload(router)})
+            return
+        if path.startswith("/v1/models/") or path.startswith("/models/"):
+            raw_id = urllib.parse.unquote(path.split("/models/", 1)[1]).strip()
+            for item in build_models_payload(router):
+                if item["id"].lower() == raw_id.lower() or raw_id.lower() in [a.lower() for a in item.get("aliases", [])]:
+                    self._send_json(200, item)
+                    return
+            self._err(404, f"Model not found: {raw_id}", "invalid_request_error")
+            return
+        if path in ("/v1/stats", "/stats"):
+            self._send_json(200, {"service": "modu-ai-cli", "version": __version__, "providers": router.stats()})
             return
         if path in ("/v1/trends", "/trends"):
-            srv: ModuGatewayServer = self.server  # type: ignore[assignment]
             try:
-                self._send_json(200, srv.get_router().eeum.get_trends())
+                self._send_json(200, router.eeum.get_trends())
             except ModuAPIError as exc:
                 self._err(exc.status or 502, str(exc))
             return
         self._err(404, f"Unknown endpoint: {path}", "invalid_request_error")
+
+    def _parse_routing_options(self, body: Dict[str, Any]) -> Tuple[str, str, Optional[List[str]], Optional[List[str]], bool]:
+        req_model = str(body.get("model") or "modu/auto")
+        req_models = body.get("models") if isinstance(body.get("models"), list) else None
+        models_list = [str(m) for m in req_models if isinstance(m, str) and m.strip()] if req_models else None
+
+        provider, mode, order_override, _ = resolve_model_spec(req_model)
+        effort = str(body.get("reasoning_effort") or "").strip().lower()
+        if mode == "auto" and effort in EFFORT_TO_MODE:
+            mode = EFFORT_TO_MODE[effort]
+
+        allow_fallbacks = True
+        prov_cfg = body.get("provider")
+        if isinstance(prov_cfg, dict):
+            if isinstance(prov_cfg.get("order"), list):
+                order_override = [str(x) for x in prov_cfg["order"] if isinstance(x, str) and x.strip()]
+            if "allow_fallbacks" in prov_cfg:
+                allow_fallbacks = bool(prov_cfg["allow_fallbacks"])
+        return provider, mode, models_list, order_override, allow_fallbacks
+
+    def _handle_compare_post(self, router: ProviderRouter, body: Dict[str, Any]) -> None:
+        prompt = str(body.get("prompt") or "").strip()
+        if not prompt and isinstance(body.get("messages"), list):
+            prompt = build_prompt(body["messages"])
+        if not prompt:
+            self._err(400, "'prompt' or 'messages' is required.", "invalid_request_error")
+            return
+        provs = body.get("providers") if isinstance(body.get("providers"), list) else None
+        mode = str(body.get("mode") or "auto")
+        results = router.compare(prompt, providers=[str(p) for p in provs] if provs else None, mode=mode)
+        self._send_json(
+            200,
+            {
+                "object": "modu.compare",
+                "created": int(time.time()),
+                "results": [
+                    {
+                        "provider": r.provider,
+                        "latency_ms": r.latency_ms,
+                        "text": r.text,
+                        "sources": r.sources,
+                        "error": r.error,
+                    }
+                    for r in results
+                ],
+            },
+        )
+
+    def _handle_responses_post(self, srv: ModuGatewayServer, router: ProviderRouter, body: Dict[str, Any]) -> None:
+        """OpenAI Responses API (`POST /v1/responses`) compatibility endpoint."""
+        raw_input = body.get("input")
+        instructions = str(body.get("instructions") or "").strip()
+        messages: List[Dict[str, Any]] = []
+        if instructions:
+            messages.append({"role": "system", "content": instructions})
+        if isinstance(raw_input, str):
+            messages.append({"role": "user", "content": raw_input})
+        elif isinstance(raw_input, list):
+            for item in raw_input:
+                if isinstance(item, dict):
+                    messages.append({"role": str(item.get("role") or "user"), "content": item.get("content") or ""})
+                elif isinstance(item, str):
+                    messages.append({"role": "user", "content": item})
+        prompt = build_prompt(messages)
+        if not prompt:
+            self._err(400, "'input' is required.", "invalid_request_error")
+            return
+
+        req_model = str(body.get("model") or "modu/auto")
+        provider, mode, models_list, order_override, allow_fallbacks = self._parse_routing_options(body)
+        stream = bool(body.get("stream", False))
+        resp_id = f"resp_{uuid.uuid4().hex[:24]}"
+        msg_id = f"msg_{uuid.uuid4().hex[:24]}"
+        created = int(time.time())
+
+        if stream:
+            try:
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            disconnected = False
+
+            def emit_ev(ev: str, payload: Dict[str, Any]) -> None:
+                nonlocal disconnected
+                if disconnected:
+                    return
+                raw = f"event: {ev}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
+                try:
+                    self.wfile.write(f"{len(raw):x}\r\n".encode("ascii") + raw + b"\r\n")
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    disconnected = True
+
+            acc: List[str] = []
+
+            def on_delta(chunk: str) -> None:
+                acc.append(chunk)
+                emit_ev("response.output_text.delta", {"type": "response.output_text.delta", "delta": chunk})
+
+            try:
+                router.chat(
+                    prompt,
+                    provider=provider,
+                    mode=mode,
+                    model=req_model,
+                    models=models_list,
+                    fallback_order=order_override,
+                    allow_fallbacks=allow_fallbacks,
+                    on_delta=on_delta,
+                )
+            except Exception as exc:
+                on_delta(f"[오류] {exc}")
+
+            full_text = "".join(acc)
+            emit_ev(
+                "response.completed",
+                {
+                    "type": "response.completed",
+                    "response": {
+                        "id": resp_id,
+                        "object": "response",
+                        "created_at": created,
+                        "status": "completed",
+                        "model": req_model,
+                        "output_text": full_text,
+                        "output": [
+                            {
+                                "id": msg_id,
+                                "type": "message",
+                                "status": "completed",
+                                "role": "assistant",
+                                "content": [{"type": "output_text", "text": full_text, "annotations": []}],
+                            }
+                        ],
+                    },
+                },
+            )
+            if not disconnected:
+                try:
+                    self.wfile.write(b"0\r\n\r\n")
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+            return
+
+        try:
+            res = router.chat(
+                prompt,
+                provider=provider,
+                mode=mode,
+                model=req_model,
+                models=models_list,
+                fallback_order=order_override,
+                allow_fallbacks=allow_fallbacks,
+            )
+        except ModuAPIError as exc:
+            self._err(exc.status or 502, str(exc))
+            return
+
+        content = res.text or res.error or ""
+        pt = max(1, len(prompt) // 3)
+        ct = max(1, len(content) // 3)
+        extra = {
+            "X-Modu-Provider": res.provider,
+            "X-Modu-Model": res.model or req_model,
+            "X-Modu-Latency-Ms": str(res.latency_ms),
+            "X-Modu-Fallback-Used": "true" if res.fallback_used else "false",
+        }
+        self._send_json(
+            200,
+            {
+                "id": resp_id,
+                "object": "response",
+                "created_at": created,
+                "status": "completed",
+                "model": req_model,
+                "output_text": content,
+                "output": [
+                    {
+                        "id": msg_id,
+                        "type": "message",
+                        "status": "completed",
+                        "role": "assistant",
+                        "content": [{"type": "output_text", "text": content, "annotations": []}],
+                    }
+                ],
+                "usage": {"input_tokens": pt, "output_tokens": ct, "total_tokens": pt + ct},
+            },
+            extra=extra,
+        )
 
     def do_POST(self) -> None:
         if not self._auth_ok():
@@ -229,12 +525,23 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             except ModuAPIError as exc:
                 self._err(exc.status or 502, str(exc))
                 return
-            self.send_response(200)
-            self._cors()
-            self.send_header("Content-Type", "audio/mpeg")
-            self.send_header("Content-Length", str(len(mp3)))
-            self.end_headers()
-            self.wfile.write(mp3)
+            try:
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("Content-Length", str(len(mp3)))
+                self.end_headers()
+                self.wfile.write(mp3)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
+
+        if path in ("/v1/compare", "/compare"):
+            self._handle_compare_post(router, body)
+            return
+
+        if path in ("/v1/responses", "/responses"):
+            self._handle_responses_post(srv, router, body)
             return
 
         if path not in ("/v1/chat/completions", "/chat/completions"):
@@ -246,24 +553,27 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             self._err(400, "'messages' must be a non-empty list.", "invalid_request_error")
             return
 
-        req_model = str(body.get("model") or "modu-auto")
-        provider, mode = MODEL_ROUTING.get(req_model.strip().lower(), ("auto", "auto"))
-        effort = str(body.get("reasoning_effort") or "").strip().lower()
-        if mode == "auto" and effort in EFFORT_TO_MODE:
-            mode = EFFORT_TO_MODE[effort]
+        req_model = str(body.get("model") or "modu/auto")
+        provider, mode, models_list, order_override, allow_fallbacks = self._parse_routing_options(body)
+        resp_fmt = body.get("response_format")
+        json_mode = isinstance(resp_fmt, dict) and str(resp_fmt.get("type") or "").lower() in ("json_object", "json_schema")
+        stop_seq = body.get("stop")
 
         stream = bool(body.get("stream", False))
-        include_usage = bool((body.get("stream_options") or {}).get("include_usage", False)) if isinstance(body.get("stream_options"), dict) else False
+        include_usage = (
+            bool((body.get("stream_options") or {}).get("include_usage", False))
+            if isinstance(body.get("stream_options"), dict)
+            else False
+        )
         explicit_cid = body.get("conversation_id") or self.headers.get("X-Modu-Conversation-Id")
         user_key = str(body.get("user") or "").strip()
         conv_id: Optional[str] = str(explicit_cid) if explicit_cid else None
-        if not conv_id and user_key and len(messages) > 1:
-            with srv._lock:
-                saved = srv._sessions.get(user_key)
-                if saved and (provider == "auto" or saved[0] == provider):
-                    provider, conv_id = saved
+        if not conv_id and user_key and len(messages) > 1 and not models_list:
+            saved = srv.lookup_session(user_key)
+            if saved and (provider == "auto" or saved[0] == provider):
+                provider, conv_id = saved
 
-        prompt = build_prompt(messages, has_conv=bool(conv_id))
+        prompt = build_prompt(messages, has_conv=bool(conv_id), json_mode=json_mode)
         if not prompt:
             self._err(400, "Empty prompt.", "invalid_request_error")
             return
@@ -273,17 +583,29 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
 
         if not stream:
             try:
-                res = router.chat(prompt, provider=provider, conversation_id=conv_id, mode=mode)
+                res = router.chat(
+                    prompt,
+                    provider=provider,
+                    conversation_id=conv_id,
+                    mode=mode,
+                    model=req_model if not conv_id else None,
+                    models=models_list,
+                    fallback_order=order_override,
+                    allow_fallbacks=allow_fallbacks,
+                )
             except ModuAPIError as exc:
                 self._err(exc.status or 502, str(exc))
                 return
-            if user_key and res.conversation_id:
-                with srv._lock:
-                    srv._sessions[user_key] = (res.provider, res.conversation_id)
-            content = res.text or res.error or ""
+            srv.remember_session(user_key, res.provider, res.conversation_id)
+            content, finish_reason = _apply_stop(res.text or res.error or "", stop_seq)
             pt = max(1, len(prompt) // 3)
             ct = max(1, len(content) // 3)
-            extra = {"X-Modu-Provider": res.provider}
+            extra = {
+                "X-Modu-Provider": res.provider,
+                "X-Modu-Model": res.model or req_model,
+                "X-Modu-Latency-Ms": str(res.latency_ms),
+                "X-Modu-Fallback-Used": "true" if res.fallback_used else "false",
+            }
             if res.conversation_id:
                 extra["X-Modu-Conversation-Id"] = res.conversation_id
             self._send_json(
@@ -293,61 +615,134 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     "object": "chat.completion",
                     "created": created,
                     "model": req_model,
-                    "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+                    "provider": res.provider,
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": content},
+                            "finish_reason": finish_reason,
+                        }
+                    ],
                     "usage": {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct},
                 },
                 extra=extra,
             )
             return
 
-        # Streaming chunked SSE
-        self.send_response(200)
-        self._cors()
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("Transfer-Encoding", "chunked")
-        self.end_headers()
+        # Streaming chunked SSE with graceful client-disconnect handling
+        try:
+            self.send_response(200)
+            self._cors()
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+        except (BrokenPipeError, ConnectionResetError):
+            return
+
+        disconnected = False
 
         def emit(obj: Any) -> None:
-            raw = (f"data: {obj}\n\n" if isinstance(obj, str) else f"data: {json.dumps(obj, ensure_ascii=False)}\n\n").encode("utf-8")
-            self.wfile.write(f"{len(raw):x}\r\n".encode("ascii") + raw + b"\r\n")
-            self.wfile.flush()
+            nonlocal disconnected
+            if disconnected:
+                return
+            raw = (
+                f"data: {obj}\n\n"
+                if isinstance(obj, str)
+                else f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"
+            ).encode("utf-8")
+            try:
+                self.wfile.write(f"{len(raw):x}\r\n".encode("ascii") + raw + b"\r\n")
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                disconnected = True
 
-        emit({"id": cid, "object": "chat.completion.chunk", "created": created, "model": req_model, "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}]})
+        emit(
+            {
+                "id": cid,
+                "object": "chat.completion.chunk",
+                "created": created,
+                "model": req_model,
+                "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}],
+            }
+        )
         chars = 0
 
         def on_delta(chunk: str) -> None:
             nonlocal chars
+            if disconnected:
+                return
             chars += len(chunk)
-            emit({"id": cid, "object": "chat.completion.chunk", "created": created, "model": req_model, "choices": [{"index": 0, "delta": {"content": chunk}, "finish_reason": None}]})
+            emit(
+                {
+                    "id": cid,
+                    "object": "chat.completion.chunk",
+                    "created": created,
+                    "model": req_model,
+                    "choices": [{"index": 0, "delta": {"content": chunk}, "finish_reason": None}],
+                }
+            )
 
         try:
-            res = router.chat(prompt, provider=provider, conversation_id=conv_id, mode=mode, on_delta=on_delta)
-            if user_key and res.conversation_id:
-                with srv._lock:
-                    srv._sessions[user_key] = (res.provider, res.conversation_id)
+            res = router.chat(
+                prompt,
+                provider=provider,
+                conversation_id=conv_id,
+                mode=mode,
+                model=req_model if not conv_id else None,
+                models=models_list,
+                fallback_order=order_override,
+                allow_fallbacks=allow_fallbacks,
+                on_delta=on_delta,
+            )
+            srv.remember_session(user_key, res.provider, res.conversation_id)
             if res.error and not res.text:
                 on_delta(res.error)
         except Exception as exc:
             on_delta(f"[오류] {exc}")
 
-        emit({"id": cid, "object": "chat.completion.chunk", "created": created, "model": req_model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
-        if include_usage:
-            pt = max(1, len(prompt) // 3)
-            ct = max(1, chars // 3)
-            emit({"id": cid, "object": "chat.completion.chunk", "created": created, "model": req_model, "choices": [], "usage": {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}})
-        emit("[DONE]")
-        self.wfile.write(b"0\r\n\r\n")
-        self.wfile.flush()
+        if not disconnected:
+            emit(
+                {
+                    "id": cid,
+                    "object": "chat.completion.chunk",
+                    "created": created,
+                    "model": req_model,
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                }
+            )
+            if include_usage:
+                pt = max(1, len(prompt) // 3)
+                ct = max(1, chars // 3)
+                emit(
+                    {
+                        "id": cid,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": req_model,
+                        "choices": [],
+                        "usage": {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct},
+                    }
+                )
+            emit("[DONE]")
+            try:
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
 
 def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, api_key: Optional[str] = None) -> int:
     key = api_key if api_key is not None else (os.environ.get("MODU_API_KEY") or None)
     srv = ModuGatewayServer((host, port), api_key=key)
-    print(f"modu-ai-cli 통합 OpenAI 게이트웨이 실행 중: http://{host}:{port}/v1", flush=True)
-    print("  - Models : modu-auto (자동 폴백), adot-all, eeumcube(-speed|-balanced|-quality), toktok", flush=True)
-    print(f"  - TTS    : POST http://{host}:{port}/v1/audio/speech (NC 바르코 무료 한국어 TTS)", flush=True)
-    print(f"  - Trends : GET  http://{host}:{port}/v1/trends", flush=True)
+    print(f"modu-ai-cli OpenRouter-grade 통합 게이트웨이 실행 중: http://{host}:{port}/v1", flush=True)
+    print("  - Models    : modu/auto, modu/auto:fast, modu/auto:deep, modu/auto:race, skt/adot-all, daum/eeumcube(:quality), kakao/toktok", flush=True)
+    print(f"  - Chat      : POST http://{host}:{port}/v1/chat/completions  (models: [...] 폴백 & provider.order 지원)", flush=True)
+    print(f"  - Responses : POST http://{host}:{port}/v1/responses         (OpenAI Responses API)", flush=True)
+    print(f"  - Compare   : POST http://{host}:{port}/v1/compare           (3사 병렬 비교)", flush=True)
+    print(f"  - TTS       : POST http://{host}:{port}/v1/audio/speech      (NC 바르코 무료 한국어 TTS)", flush=True)
+    print(f"  - Trends    : GET  http://{host}:{port}/v1/trends            (다음 실시간 트렌드)", flush=True)
+    print(f"  - Stats     : GET  http://{host}:{port}/v1/stats             (프로바이더 헬스/쿨다운)", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

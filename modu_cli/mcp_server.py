@@ -10,24 +10,35 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
-from .providers import ModuAPIError, ProviderRouter
+from .providers import MODEL_CATALOG, ModuAPIError, ProviderRouter
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 
 MCP_TOOLS: List[Dict[str, Any]] = [
     {
         "name": "modu_chat",
-        "description": "Chat/search in Korean via unified '모두의 AI' providers (auto fallback, SKT adot, Daum eeum, Kakao toktok).",
+        "description": "Chat/search in Korean via unified '모두의 AI' providers with OpenRouter-style model routing (modu/auto, modu/auto:fast, modu/auto:deep, modu/auto:race, skt/adot-all, daum/eeumcube:quality, kakao/toktok).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "prompt": {"type": "string", "description": "Question or research query"},
-                "provider": {"type": "string", "enum": ["auto", "adot", "eeum", "toktok"], "description": "Provider (default: auto)"},
+                "model": {"type": "string", "description": "OpenRouter-style model ID (e.g. modu/auto, skt/adot-all, daum/eeumcube:quality, modu/auto:race)"},
+                "models": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional ordered fallback list of model IDs",
+                },
+                "provider": {"type": "string", "enum": ["auto", "adot", "eeum", "toktok"], "description": "Legacy provider selector (default: auto)"},
                 "mode": {"type": "string", "enum": ["auto", "speed", "balanced", "quality"], "description": "EumCube depth mode (default: auto)"},
                 "conversation_id": {"type": "string", "description": "Optional conversation/thread ID"},
             },
             "required": ["prompt"],
         },
+    },
+    {
+        "name": "modu_models",
+        "description": "List all available OpenRouter-style Korean AI model IDs, capabilities, and live provider health/cooldown stats.",
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "modu_compare",
@@ -117,21 +128,33 @@ class ModuMCPServer:
             prompt = str(args.get("prompt") or "").strip()
             if not prompt:
                 raise ValueError("'prompt' is required.")
+            model_arg = str(args.get("model") or "").strip() or None
+            models_arg = args.get("models") if isinstance(args.get("models"), list) else None
             res = self.router.chat(
                 prompt,
                 provider=str(args.get("provider") or "auto"),
                 conversation_id=str(args.get("conversation_id") or "").strip() or None,
                 mode=str(args.get("mode") or "auto"),
+                model=model_arg,
+                models=[str(m) for m in models_arg if isinstance(m, str)] if models_arg else None,
             )
             return json.dumps(
                 {
                     "provider": res.provider,
+                    "model": res.model,
+                    "fallback_used": res.fallback_used,
                     "conversation_id": res.conversation_id,
                     "text": res.text,
                     "sources": res.sources,
                     "latency_ms": res.latency_ms,
                     "error": res.error,
                 },
+                ensure_ascii=False,
+                indent=2,
+            )
+        if name == "modu_models":
+            return json.dumps(
+                {"models": MODEL_CATALOG, "stats": self.router.stats()},
                 ensure_ascii=False,
                 indent=2,
             )

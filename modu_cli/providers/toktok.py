@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -16,6 +17,7 @@ from . import (
     USER_AGENT,
     ChatResponse,
     ModuAPIError,
+    atomic_save_cookiejar,
     atomic_write_text,
     load_json_file,
     set_cookie_header,
@@ -50,14 +52,11 @@ class ToktokProvider:
                 pass
         self._opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
         self._token: Optional[str] = None
+        self._io_lock = threading.RLock()
 
     def save_cookies(self) -> None:
-        self.config_dir.mkdir(parents=True, exist_ok=True)
-        self.jar.save(ignore_discard=True, ignore_expires=True)
-        try:
-            os.chmod(self.cookie_path, 0o600)
-        except OSError:
-            pass
+        with self._io_lock:
+            atomic_save_cookiejar(self.jar, self.cookie_path)
 
     def has_cookies(self) -> bool:
         return len(self.jar) > 0
@@ -108,6 +107,8 @@ class ToktokProvider:
                     exc.close()
                 except Exception:
                     pass
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ModuAPIError(f"톡톡박사 네트워크 오류: {exc}", provider="toktok") from exc
 
     def get_access_token(self, refresh: bool = False) -> str:
         if self._token and not refresh:
@@ -157,74 +158,87 @@ class ToktokProvider:
         token = self.get_access_token()
         tid = conversation_id
         if not tid:
-            req_t = urllib.request.Request(
-                f"{self.chatkit_url}/api/v1/threads",
-                data=b"{}",
-                headers=self._chatkit_headers(token),
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(req_t, timeout=20) as r:
-                    td = json.loads(r.read().decode("utf-8"))
-                tid = str(td.get("id") or td.get("threadId") or "")
-            except urllib.error.HTTPError as exc:
+            for attempt in range(2):
+                req_t = urllib.request.Request(
+                    f"{self.chatkit_url}/api/v1/threads",
+                    data=b"{}",
+                    headers=self._chatkit_headers(token),
+                    method="POST",
+                )
                 try:
-                    raise ModuAPIError(f"톡톡박사 스레드 생성 실패 (HTTP {exc.code})", provider="toktok", status=exc.code) from exc
-                finally:
+                    with urllib.request.urlopen(req_t, timeout=20) as r:
+                        td = json.loads(r.read().decode("utf-8"))
+                    tid = str(td.get("id") or td.get("threadId") or "")
+                    break
+                except urllib.error.HTTPError as exc:
                     try:
-                        exc.close()
-                    except Exception:
-                        pass
+                        if exc.code == 401 and attempt == 0:
+                            token = self.get_access_token(refresh=True)
+                            continue
+                        raise ModuAPIError(f"톡톡박사 스레드 생성 실패 (HTTP {exc.code})", provider="toktok", status=exc.code) from exc
+                    finally:
+                        try:
+                            exc.close()
+                        except Exception:
+                            pass
+                except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                    raise ModuAPIError(f"톡톡박사 스레드 네트워크 오류: {exc}", provider="toktok") from exc
         if not tid:
             raise ModuAPIError("톡톡박사 thread_id를 받지 못했습니다.", provider="toktok")
 
         run_url = f"{self.chatkit_url}/api/v1/threads/{urllib.parse.quote(tid, safe='')}/run"
         body = json.dumps({"input": {"prompt": prompt}}, ensure_ascii=False).encode("utf-8")
-        req_run = urllib.request.Request(
-            run_url,
-            data=body,
-            headers=self._chatkit_headers(token, accept="text/event-stream"),
-            method="POST",
-        )
         chunks: List[str] = []
         sources: List[Dict[str, str]] = []
         seen_urls: set = set()
 
-        try:
-            with urllib.request.urlopen(req_run, timeout=self.timeout) as resp:
-                for raw in resp:
-                    line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
-                    if not line.startswith("data:"):
-                        continue
-                    ds = line[5:].strip()
-                    if not ds or ds == "[DONE]":
-                        continue
-                    try:
-                        d = json.loads(ds)
-                    except json.JSONDecodeError:
-                        continue
-                    if not isinstance(d, dict):
-                        continue
-                    # Extract text delta across ChatKit SSE event shapes
-                    delta = d.get("delta") or d.get("text") or d.get("content")
-                    if isinstance(delta, dict):
-                        delta = delta.get("text") or delta.get("content") or ""
-                    if isinstance(delta, str) and delta:
-                        chunks.append(delta)
-                        if on_delta:
-                            on_delta(delta)
-                    for src in d.get("sources") or d.get("citations") or []:
-                        if isinstance(src, dict) and src.get("url") and src["url"] not in seen_urls:
-                            seen_urls.add(src["url"])
-                            sources.append({"title": str(src.get("title") or src["url"]), "url": str(src["url"])})
-        except urllib.error.HTTPError as exc:
+        for attempt in range(2):
+            req_run = urllib.request.Request(
+                run_url,
+                data=body,
+                headers=self._chatkit_headers(token, accept="text/event-stream"),
+                method="POST",
+            )
             try:
-                raise ModuAPIError(f"톡톡박사 스트림 오류 (HTTP {exc.code})", provider="toktok", status=exc.code) from exc
-            finally:
+                with urllib.request.urlopen(req_run, timeout=self.timeout) as resp:
+                    for raw in resp:
+                        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                        if not line.startswith("data:"):
+                            continue
+                        ds = line[5:].strip()
+                        if not ds or ds == "[DONE]":
+                            continue
+                        try:
+                            d = json.loads(ds)
+                        except json.JSONDecodeError:
+                            continue
+                        if not isinstance(d, dict):
+                            continue
+                        delta = d.get("delta") or d.get("text") or d.get("content")
+                        if isinstance(delta, dict):
+                            delta = delta.get("text") or delta.get("content") or ""
+                        if isinstance(delta, str) and delta:
+                            chunks.append(delta)
+                            if on_delta:
+                                on_delta(delta)
+                        for src in d.get("sources") or d.get("citations") or []:
+                            if isinstance(src, dict) and src.get("url") and src["url"] not in seen_urls:
+                                seen_urls.add(src["url"])
+                                sources.append({"title": str(src.get("title") or src["url"]), "url": str(src["url"])})
+                break
+            except urllib.error.HTTPError as exc:
                 try:
-                    exc.close()
-                except Exception:
-                    pass
+                    if exc.code == 401 and attempt == 0 and not chunks:
+                        token = self.get_access_token(refresh=True)
+                        continue
+                    raise ModuAPIError(f"톡톡박사 스트림 오류 (HTTP {exc.code})", provider="toktok", status=exc.code) from exc
+                finally:
+                    try:
+                        exc.close()
+                    except Exception:
+                        pass
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                raise ModuAPIError(f"톡톡박사 스트림 네트워크 오류: {exc}", provider="toktok") from exc
 
         # Fallback: fetch messages if SSE used non-delta completion format
         if not chunks:
@@ -247,9 +261,10 @@ class ToktokProvider:
             except Exception:
                 pass
 
-        st = load_json_file(self.state_path)
-        st["last_conversation_id"] = tid
-        atomic_write_text(self.state_path, json.dumps(st, ensure_ascii=False, indent=2))
+        with self._io_lock:
+            st = load_json_file(self.state_path)
+            st["last_conversation_id"] = tid
+            atomic_write_text(self.state_path, json.dumps(st, ensure_ascii=False, indent=2))
         return ChatResponse(
             provider="toktok",
             conversation_id=tid,
