@@ -701,7 +701,8 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self._cors()
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "no-cache, no-transform")
+            self.send_header("X-Accel-Buffering", "no")
             self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
         except (BrokenPipeError, ConnectionResetError):
@@ -709,20 +710,23 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
 
         disconnected = False
 
-        def emit(obj: Any) -> None:
+        def emit_raw(raw_text: str) -> None:
             nonlocal disconnected
             if disconnected:
                 return
-            raw = (
-                f"data: {obj}\n\n"
-                if isinstance(obj, str)
-                else f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"
-            ).encode("utf-8")
+            raw = raw_text.encode("utf-8")
             try:
                 self.wfile.write(f"{len(raw):x}\r\n".encode("ascii") + raw + b"\r\n")
                 self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
                 disconnected = True
+
+        def emit(obj: Any) -> None:
+            emit_raw(
+                f"data: {obj}\n\n"
+                if isinstance(obj, str)
+                else f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"
+            )
 
         emit(
             {
@@ -734,6 +738,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             }
         )
         chars = 0
+        resolved_provider = ""
 
         def on_delta(chunk: str) -> None:
             nonlocal chars
@@ -750,6 +755,13 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 }
             )
 
+        def on_status(status_msg: str) -> None:
+            if disconnected or not status_msg:
+                return
+            clean = status_msg.replace("\r", " ").replace("\n", " ").strip()
+            if clean:
+                emit_raw(f": status {clean}\n\n")
+
         try:
             res = router.chat(
                 prompt,
@@ -761,7 +773,9 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 fallback_order=order_override,
                 allow_fallbacks=allow_fallbacks,
                 on_delta=on_delta,
+                on_status=on_status,
             )
+            resolved_provider = res.provider or ""
             srv.remember_session(user_key, res.provider, res.conversation_id)
             if res.error and not res.text:
                 on_delta(res.error)
@@ -769,15 +783,16 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             on_delta(f"[오류] {exc}")
 
         if not disconnected:
-            emit(
-                {
-                    "id": cid,
-                    "object": "chat.completion.chunk",
-                    "created": created,
-                    "model": req_model,
-                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
-                }
-            )
+            stop_chunk: Dict[str, Any] = {
+                "id": cid,
+                "object": "chat.completion.chunk",
+                "created": created,
+                "model": req_model,
+                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+            }
+            if resolved_provider:
+                stop_chunk["provider"] = resolved_provider
+            emit(stop_chunk)
             if include_usage:
                 pt = max(1, len(prompt) // 3)
                 ct = max(1, chars // 3)

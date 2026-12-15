@@ -160,7 +160,18 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
     .btn:hover {{ background: var(--card-hover); border-color: var(--border-strong); }}
     .btn.primary {{ background: #f3f4f6; color: #090a0d; border-color: #f3f4f6; }}
     .btn.primary:hover {{ background: #ffffff; }}
+    .btn.danger {{ background: rgba(251, 113, 133, 0.14); color: var(--rose); border-color: rgba(251, 113, 133, 0.35); }}
+    .btn.danger:hover {{ background: rgba(251, 113, 133, 0.22); }}
     .btn.sm {{ height: 28px; padding: 0 10px; font-size: 12px; }}
+    @keyframes blink {{ 0%, 49% {{ opacity: 1; }} 50%, 100% {{ opacity: 0; }} }}
+    .stream-cursor {{
+      display: inline-block; width: 7px; height: 14px; margin-left: 3px; vertical-align: -2px;
+      border-radius: 1.5px; background: var(--accent); animation: blink 0.9s infinite;
+    }}
+    .msg-status {{
+      display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono);
+      font-size: 12px; color: var(--text-3);
+    }}
 
     /* OpenRouter Search + Underline Category Bar */
     .filter-row {{
@@ -472,8 +483,9 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
           <h1>Compare Arena</h1>
         </div>
         <div class="box">
-          <textarea id="cmp-input" class="filter-search" style="width:100%;height:84px;padding:12px;resize:vertical;" placeholder="SKT 에이닷올 · 다음 이음큐브 · 카카오 톡톡박사에 동시에 물어볼 질문을 입력하세요..."></textarea>
-          <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+          <textarea id="cmp-input" class="filter-search" style="width:100%;height:84px;padding:12px;resize:vertical;" placeholder="SKT 에이닷올 · 다음 이음큐브 · 카카오 톡톡박사에 동시에 물어볼 질문을 입력하세요... (Enter 전송, Shift+Enter 줄바꿈)"></textarea>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap;">
+            <span style="font-family:var(--mono);font-size:11.5px;color:var(--text-3);" id="cmp-status">3-Way Parallel SSE Streaming Ready</span>
             <button class="btn primary" id="cmp-send" type="button">Run Parallel Compare</button>
           </div>
         </div>
@@ -896,14 +908,100 @@ console.log(resp.choices[0].message.content);`,
     setInterval(refreshAll, 8000);
     document.getElementById('refresh-btn').addEventListener('click', refreshAll);
 
+    // Korean IME-safe Enter submit helper (handles Chrome, Safari/WebKit, Arc, Firefox)
+    function bindEnterSubmit(el, onSubmit) {{
+      let composing = false;
+      let compEndAt = 0;
+      el.addEventListener('compositionstart', () => {{ composing = true; }});
+      el.addEventListener('compositionend', () => {{
+        composing = false;
+        compEndAt = performance.now();
+      }});
+      el.addEventListener('keydown', e => {{
+        if (e.isComposing || e.keyCode === 229 || composing) return;
+        if (e.key === 'Enter' && performance.now() - compEndAt < 60) return;
+        if (e.key === 'Enter' && !e.shiftKey) {{
+          e.preventDefault();
+          onSubmit();
+        }}
+      }});
+    }}
+
+    // Reusable OpenAI SSE stream consumer
+    async function streamChatCompletion({{ model, messages, signal, onDelta, onStatus, onMeta }}) {{
+      const r = await fetch('/v1/chat/completions', {{
+        method: 'POST',
+        headers: hdrs(),
+        signal,
+        body: JSON.stringify({{ model, stream: true, messages }}),
+      }});
+      if (!r.ok) {{
+        const err = await r.text();
+        throw new Error('HTTP ' + r.status + ': ' + err);
+      }}
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      const processLine = ln => {{
+        const s = ln.trim();
+        if (!s) return;
+        if (s.startsWith(': status ')) {{
+          if (onStatus) onStatus(s.slice(9).trim());
+          return;
+        }}
+        if (!s.startsWith('data:')) return;
+        const d = s.slice(5).trim();
+        if (!d || d === '[DONE]') return;
+        try {{
+          const obj = JSON.parse(d);
+          if (obj.provider && onMeta) onMeta({{ provider: obj.provider }});
+          const delta = obj.choices?.[0]?.delta?.content || '';
+          if (delta && onDelta) onDelta(delta);
+        }} catch (_) {{}}
+      }};
+      while (true) {{
+        const {{ done, value }} = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, {{ stream: true }});
+        const lines = buf.split('\\n');
+        buf = lines.pop() || '';
+        for (const ln of lines) processLine(ln);
+      }}
+      buf += dec.decode();
+      if (buf) {{
+        for (const ln of buf.split('\\n')) processLine(ln);
+      }}
+    }}
+
     // Streaming Chat Room
     let chatMessages = [];
+    let chatAbort = null;
+    const chatSendBtn = document.getElementById('chat-send');
+
+    function setChatBusy(busy) {{
+      if (busy) {{
+        chatSendBtn.textContent = 'Stop';
+        chatSendBtn.classList.remove('primary');
+        chatSendBtn.classList.add('danger');
+      }} else {{
+        chatSendBtn.textContent = 'Send';
+        chatSendBtn.classList.remove('danger');
+        chatSendBtn.classList.add('primary');
+      }}
+    }}
+
     document.getElementById('chat-clear').addEventListener('click', () => {{
+      if (chatAbort) {{ chatAbort.abort(); chatAbort = null; setChatBusy(false); }}
       chatMessages = [];
       document.getElementById('chat-log').innerHTML = '';
+      document.getElementById('chat-status').textContent = 'SSE Streaming Ready';
     }});
 
     async function sendChat() {{
+      if (chatAbort) {{
+        chatAbort.abort();
+        return;
+      }}
       const inp = document.getElementById('chat-input');
       const txt = inp.value.trim();
       if (!txt) return;
@@ -920,82 +1018,173 @@ console.log(resp.choices[0].message.content);`,
 
       const aEl = document.createElement('div');
       aEl.className = 'msg assistant';
-      aEl.textContent = '⋯';
+      const bodySpan = document.createElement('span');
+      const statusSpan = document.createElement('span');
+      statusSpan.className = 'msg-status';
+      statusSpan.textContent = '연결 중...';
+      const cursorSpan = document.createElement('span');
+      cursorSpan.className = 'stream-cursor';
+      aEl.appendChild(statusSpan);
+      aEl.appendChild(bodySpan);
+      aEl.appendChild(cursorSpan);
       log.appendChild(aEl);
       log.scrollTop = log.scrollHeight;
+
       st.textContent = 'Streaming ' + model + '...';
       const t0 = performance.now();
+      chatAbort = new AbortController();
+      setChatBusy(true);
 
+      let acc = '';
+      let resolvedProv = '';
       try {{
-        const r = await fetch('/v1/chat/completions', {{
-          method: 'POST', headers: hdrs(),
-          body: JSON.stringify({{ model, stream: true, messages: chatMessages }}),
+        await streamChatCompletion({{
+          model,
+          messages: chatMessages,
+          signal: chatAbort.signal,
+          onStatus: msg => {{
+            if (!acc) statusSpan.textContent = msg;
+            st.textContent = model + ' · ' + msg;
+          }},
+          onMeta: meta => {{
+            if (meta.provider) resolvedProv = meta.provider;
+          }},
+          onDelta: delta => {{
+            if (!acc) statusSpan.remove();
+            acc += delta;
+            bodySpan.textContent = acc;
+            log.scrollTop = log.scrollHeight;
+          }},
         }});
-        if (!r.ok) {{
-          const err = await r.text();
-          aEl.textContent = '오류 HTTP ' + r.status + ': ' + err;
-          st.textContent = 'Error';
-          return;
-        }}
-        const reader = r.body.getReader();
-        const dec = new TextDecoder();
-        let buf = '', acc = '';
-        aEl.textContent = '';
-        while (true) {{
-          const {{ done, value }} = await reader.read();
-          if (done) break;
-          buf += dec.decode(value, {{ stream: true }});
-          const lines = buf.split('\\n');
-          buf = lines.pop() || '';
-          for (const ln of lines) {{
-            const s = ln.trim();
-            if (!s.startsWith('data:')) continue;
-            const d = s.slice(5).trim();
-            if (!d || d === '[DONE]') continue;
-            try {{
-              const obj = JSON.parse(d);
-              const delta = obj.choices?.[0]?.delta?.content || '';
-              if (delta) {{
-                acc += delta;
-                aEl.textContent = acc;
-                log.scrollTop = log.scrollHeight;
-              }}
-            }} catch (_) {{}}
-          }}
-        }}
+        cursorSpan.remove();
+        if (!acc) {{ statusSpan.remove(); bodySpan.textContent = '(빈 응답)'; }}
         chatMessages.push({{ role: 'assistant', content: acc }});
         const ms = Math.round(performance.now() - t0);
         const meta = document.createElement('div');
         meta.className = 'msg-meta';
-        meta.innerHTML = `<span>${{model}}</span><span>${{(ms/1000).toFixed(1)}}s</span><span>₩0</span>`;
+        const provBadge = resolvedProv ? `${{model}} → ${{resolvedProv}}` : model;
+        meta.innerHTML = `<span>${{provBadge}}</span><span>${{(ms/1000).toFixed(1)}}s</span><span>₩0</span>`;
         aEl.appendChild(meta);
         st.textContent = 'Done (' + (ms/1000).toFixed(1) + 's)';
         refreshAll();
       }} catch (e) {{
-        aEl.textContent = '네트워크 오류: ' + e;
-        st.textContent = 'Error';
+        cursorSpan.remove();
+        statusSpan.remove();
+        if (e && e.name === 'AbortError') {{
+          if (acc) chatMessages.push({{ role: 'assistant', content: acc }});
+          else bodySpan.textContent = '(스트리밍 중단됨)';
+          st.textContent = 'Stopped';
+        }} else {{
+          bodySpan.textContent = '오류: ' + (e?.message || e);
+          st.textContent = 'Error';
+        }}
+      }} finally {{
+        chatAbort = null;
+        setChatBusy(false);
       }}
     }}
-    document.getElementById('chat-send').addEventListener('click', sendChat);
-    document.getElementById('chat-input').addEventListener('keydown', e => {{
-      if (e.key === 'Enter' && !e.shiftKey) {{ e.preventDefault(); sendChat(); }}
-    }});
+    chatSendBtn.addEventListener('click', sendChat);
+    bindEnterSubmit(document.getElementById('chat-input'), sendChat);
 
-    // Compare Arena
-    document.getElementById('cmp-send').addEventListener('click', async () => {{
+    // Compare Arena (3-way Parallel Live SSE Streaming)
+    let cmpAbort = null;
+    const cmpSendBtn = document.getElementById('cmp-send');
+    const cmpProviders = [
+      {{ id: 'skt/adot-all', key: 'adot', label: 'SKT 에이닷올' }},
+      {{ id: 'daum/eeumcube', key: 'eeum', label: '다음 이음큐브' }},
+      {{ id: 'kakao/talktalk', key: 'talktalk', label: '카카오 톡톡박사' }},
+    ];
+
+    function setCmpBusy(busy) {{
+      if (busy) {{
+        cmpSendBtn.textContent = 'Stop All';
+        cmpSendBtn.classList.remove('primary');
+        cmpSendBtn.classList.add('danger');
+      }} else {{
+        cmpSendBtn.textContent = 'Run Parallel Compare';
+        cmpSendBtn.classList.remove('danger');
+        cmpSendBtn.classList.add('primary');
+      }}
+    }}
+
+    async function runCompare() {{
+      if (cmpAbort) {{
+        cmpAbort.abort();
+        return;
+      }}
       const prompt = document.getElementById('cmp-input').value.trim();
       if (!prompt) return;
       const box = document.getElementById('cmp-out');
-      box.innerHTML = '<div class="m-card" style="color:var(--text-3);">3사 병렬 요청 중...</div>';
-      try {{
-        const r = await fetch('/v1/compare', {{ method: 'POST', headers: hdrs(), body: JSON.stringify({{ prompt }}) }});
-        const d = await r.json();
-        box.innerHTML = (d.results || []).map(it =>
-          `<div class="cmp-card"><div class="cmp-head"><strong>${{it.provider.toUpperCase()}}</strong><span class="st-pill">${{(it.latency_ms/1000).toFixed(1)}}s</span></div><pre class="cmp-body">${{(it.text || it.error || '').replace(/</g,'&lt;')}}</pre></div>`
-        ).join('');
-        refreshAll();
-      }} catch (e) {{ box.innerHTML = '<div class="m-card">오류: ' + e + '</div>'; }}
-    }});
+      const st = document.getElementById('cmp-status');
+      box.innerHTML = '';
+      cmpAbort = new AbortController();
+      setCmpBusy(true);
+      st.textContent = '3사 병렬 스트리밍 중...';
+
+      const cards = cmpProviders.map(p => {{
+        const card = document.createElement('div');
+        card.className = 'cmp-card';
+        card.innerHTML = `<div class="cmp-head"><span class="m-title-wrap"><span class="m-ico ${{p.key}}">${{provIconSvg(p.key, 15)}}</span><strong>${{p.label}}</strong></span><span class="st-pill warn">0.0s</span></div>`;
+        const pre = document.createElement('pre');
+        pre.className = 'cmp-body';
+        const bodySpan = document.createElement('span');
+        const statusSpan = document.createElement('span');
+        statusSpan.className = 'msg-status';
+        statusSpan.textContent = '연결 중...';
+        const cursorSpan = document.createElement('span');
+        cursorSpan.className = 'stream-cursor';
+        pre.appendChild(statusSpan);
+        pre.appendChild(bodySpan);
+        pre.appendChild(cursorSpan);
+        card.appendChild(pre);
+        box.appendChild(card);
+        return {{ p, pill: card.querySelector('.st-pill'), bodySpan, statusSpan, cursorSpan }};
+      }});
+
+      const tasks = cards.map(async c => {{
+        const t0 = performance.now();
+        const timer = setInterval(() => {{
+          c.pill.textContent = ((performance.now() - t0) / 1000).toFixed(1) + 's';
+        }}, 120);
+        let acc = '';
+        try {{
+          await streamChatCompletion({{
+            model: c.p.id,
+            messages: [{{ role: 'user', content: prompt }}],
+            signal: cmpAbort.signal,
+            onStatus: msg => {{ if (!acc) c.statusSpan.textContent = msg; }},
+            onDelta: delta => {{
+              if (!acc) c.statusSpan.remove();
+              acc += delta;
+              c.bodySpan.textContent = acc;
+            }},
+          }});
+          c.pill.className = 'st-pill';
+          if (!acc) {{ c.statusSpan.remove(); c.bodySpan.textContent = '(빈 응답)'; }}
+        }} catch (e) {{
+          c.statusSpan.remove();
+          if (e && e.name === 'AbortError') {{
+            c.pill.className = 'st-pill dim';
+            if (!acc) c.bodySpan.textContent = '(중단됨)';
+          }} else {{
+            c.pill.className = 'st-pill dim';
+            c.bodySpan.textContent = '오류: ' + (e?.message || e);
+          }}
+        }} finally {{
+          clearInterval(timer);
+          c.cursorSpan.remove();
+          c.pill.textContent = ((performance.now() - t0) / 1000).toFixed(1) + 's';
+        }}
+      }});
+
+      await Promise.allSettled(tasks);
+      st.textContent = cmpAbort && cmpAbort.signal.aborted ? 'Stopped' : '3-Way Compare Done';
+      cmpAbort = null;
+      setCmpBusy(false);
+      refreshAll();
+    }}
+    cmpSendBtn.addEventListener('click', runCompare);
+    bindEnterSubmit(document.getElementById('cmp-input'), runCompare);
 
     // TTS Studio
     let selVoice = 'mina';
