@@ -288,7 +288,7 @@ def _run_repl(router: ProviderRouter, provider: str = "auto", mode: str = "auto"
         if line == "/help":
             print("  /model [id]                 오픈라우터식 모델 전환 (예: skt/adot-all, daum/eeumcube:quality, modu/auto:race)")
             print("  /models                     사용 가능한 모델 목록 및 상태 확인")
-            print("  /p [auto|adot|eeum|toktok]  프로바이더 전환 (인자 없으면 메뉴)")
+            print("  /p [auto|adot|eeum|talktalk] 프로바이더 전환 (인자 없으면 메뉴)")
             print("  /mode [auto|speed|balanced|quality]  이음큐브 조사모드 전환")
             print("  /race <질문>                가용 AI 동시 호출 후 가장 빠른 응답 즉시 채택")
             print("  /compare <질문>             여러 AI에 동시에 질문해 나란히 비교")
@@ -325,8 +325,8 @@ def _run_repl(router: ProviderRouter, provider: str = "auto", mode: str = "auto"
             continue
         if line == "/p" or line == "/provider" or line.startswith("/p ") or line.startswith("/provider "):
             arg = line.split(None, 1)[1].strip().lower() if " " in line else ""
-            if arg in ("auto", "adot", "eeum", "toktok"):
-                cur_prov = arg
+            if arg in ("auto", "adot", "eeum", "talktalk", "toktok"):
+                cur_prov = "talktalk" if arg == "toktok" else arg
                 cur_model = None
                 print(_c(f"✓ 프로바이더 변경: {cur_prov}", "32", sys.stdout))
             else:
@@ -396,7 +396,7 @@ def _handle_models(router: ProviderRouter, rest: List[str]) -> int:
         st = stats.get(prov) if prov in stats else None
         if st and st.get("cooldown_remaining_sec", 0) > 0:
             badge = _c(f"쿨다운({st['cooldown_remaining_sec']}s)", "33", sys.stdout)
-        elif prov == "toktok" and not router.toktok.has_cookies():
+        elif prov == "talktalk" and not router.talktalk.has_cookies():
             badge = _c("쿠키필요", "33", sys.stdout)
         else:
             badge = _c("준비됨", "32", sys.stdout)
@@ -479,7 +479,7 @@ def _handle_doctor(router: ProviderRouter, rest: List[str]) -> int:
         elif st.get("anonymous"):
             txt = _c("익명 세션 준비됨 ✓", "36", sys.stdout)
         else:
-            txt = _c("미등록 (선택: modu auth toktok import-curl --clipboard)", "33", sys.stdout)
+            txt = _c("미등록 (선택: mor auth talktalk import-curl --clipboard)", "33", sys.stdout)
         print(f"  {name:8s} : {txt}")
     print(_c("\n[게이트웨이 & 데몬 & MCP]", "1;36", sys.stdout))
     gw_ok = _c("실행 중 ✓", "32", sys.stdout) if report["gateway"]["reachable"] else _c("중지됨 (modu serve 또는 modu service install)", "33", sys.stdout)
@@ -757,7 +757,7 @@ def _handle_config(router: ProviderRouter, rest: List[str]) -> int:
 def _handle_compare(router: ProviderRouter, rest: List[str]) -> int:
     p = argparse.ArgumentParser(prog="modu compare", description="에이닷올 · 이음큐브 · 톡톡박사 동시 질문 비교")
     p.add_argument("prompt", nargs="+", help="비교할 질문")
-    p.add_argument("-p", "--providers", help="쉼표로 구분된 프로바이더 목록 (예: adot,eeum,toktok)")
+    p.add_argument("-p", "--providers", help="쉼표로 구분된 프로바이더 목록 (예: adot,eeum,talktalk)")
     p.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto")
     p.add_argument("--json", dest="as_json", action="store_true")
     ns = p.parse_args(rest)
@@ -849,7 +849,7 @@ def _handle_status(router: ProviderRouter, rest: List[str]) -> int:
         elif st.get("anonymous"):
             state = _c("익명 세션 준비됨 ✓ (무로그인)", "36", sys.stdout)
         else:
-            state = _c("쿠키 미등록 (modu auth toktok import-curl --clipboard)", "33", sys.stdout)
+            state = _c("쿠키 미등록 (mor auth talktalk import-curl --clipboard)", "33", sys.stdout)
         print(f"  {pname:8s} : {state}")
     return 0
 
@@ -908,7 +908,7 @@ def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
     if rest and rest[0] == "sync":
         return _sync_existing_cli_cookies(router)
 
-    p = argparse.ArgumentParser(prog="modu auth", description="프로바이더별 로그인/쿠키 관리 (adot · eeum · toktok · sync)")
+    p = argparse.ArgumentParser(prog="mor auth", description="프로바이더별 로그인/쿠키 관리 (adot · eeum · talktalk · sync)")
     p.add_argument("provider", choices=["adot", "eeum", "talktalk", "toktok"])
     p.add_argument(
         "action",
@@ -1059,10 +1059,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             if sub == "tts":
                 return _handle_tts(router, rest)
             if sub == "schedules":
-                print(json.dumps(router.toktok.list_schedules(), ensure_ascii=False, indent=2))
+                print(json.dumps(router.talktalk.list_schedules(), ensure_ascii=False, indent=2))
                 return 0
             if sub == "memories":
-                print(json.dumps(router.toktok.list_memories(), ensure_ascii=False, indent=2))
+                print(json.dumps(router.talktalk.list_memories(), ensure_ascii=False, indent=2))
                 return 0
             if sub == "status":
                 return _handle_status(router, rest)
@@ -1093,7 +1093,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return _handle_mcp(rest)
             if sub == "chat":
                 p = argparse.ArgumentParser(prog="modu chat")
-                p.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "toktok"], default="auto")
+                p.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "talktalk", "toktok"], default="auto")
                 p.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto")
                 p.add_argument("-M", "--model", default=None, help="오픈라우터식 모델 ID (예: skt/adot-all, daum/eeumcube:quality)")
                 ns = p.parse_args(rest)
@@ -1121,7 +1121,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto", help="이음큐브 조사모드")
         parser.add_argument("-f", "--file", dest="files", action="append", default=[], help="프롬프트에 첨부할 로컬 파일 (반복 가능)")
         parser.add_argument("-s", "--system", default=None, help="시스템 프롬프트")
-        parser.add_argument("--fallback", default=None, help="커스텀 폴백 순서 (예: eeum,adot,toktok)")
+        parser.add_argument("--fallback", default=None, help="커스텀 폴백 순서 (예: eeum,adot,talktalk)")
         parser.add_argument("--conv", dest="conv_id", help="특정 대화/스레드 ID")
         parser.add_argument("--no-progress", action="store_true")
         parser.add_argument("--json", dest="as_json", action="store_true")
