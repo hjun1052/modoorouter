@@ -9,11 +9,7 @@
 에이닷올, 이음큐브, 톡톡박사를 OpenAI 호환 API 하나로 연결합니다.<br />
 한 곳이 막히면 다른 곳이 이어서 답합니다.
 
-[![CI](https://github.com/hjun1052/modoorouter/actions/workflows/ci.yml/badge.svg)](https://github.com/hjun1052/modoorouter/actions/workflows/ci.yml)
-[![Live](https://github.com/hjun1052/modoorouter/actions/workflows/live-healthcheck.yml/badge.svg)](https://github.com/hjun1052/modoorouter/actions/workflows/live-healthcheck.yml)
-[![Release](https://img.shields.io/github/v/release/hjun1052/modoorouter?color=474bd1)](https://github.com/hjun1052/modoorouter/releases)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-474bd1)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-474bd1)](./LICENSE)
+[![CI](https://github.com/hjun1052/modoorouter/actions/workflows/ci.yml/badge.svg)](https://github.com/hjun1052/modoorouter/actions/workflows/ci.yml) [![Live](https://github.com/hjun1052/modoorouter/actions/workflows/live-healthcheck.yml/badge.svg)](https://github.com/hjun1052/modoorouter/actions/workflows/live-healthcheck.yml) [![Release](https://img.shields.io/github/v/release/hjun1052/modoorouter?color=474bd1)](https://github.com/hjun1052/modoorouter/releases) [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-474bd1)](https://www.python.org/) [![License: MIT](https://img.shields.io/badge/license-MIT-474bd1)](./LICENSE)
 
 [홈페이지](https://hjun1052.github.io/modoorouter/) | [English](https://hjun1052.github.io/modoorouter/en/) | [빠른 시작](#빠른-시작) | [연결하기](#쓰던-도구에-연결하기) | [API](#api)
 
@@ -24,9 +20,16 @@
 
 </div>
 
-## 이렇게 바뀝니다
+## 한눈에 보기
 
-쓰던 OpenAI 코드에서 주소만 바꾸면 됩니다.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/how-it-works-dark.svg" />
+  <img src="./assets/how-it-works.svg" alt="내 코드, 채팅 앱, 터미널의 요청이 모두라우터로 모인다. 에이닷올이 막히면 이음큐브가 이어서 답하고 톡톡박사는 대기한다" width="900" />
+</picture>
+
+앱은 모두라우터 주소 하나만 알면 됩니다. 에이닷올이 한도에 걸리면 같은 요청을 이음큐브가 이어서 처리합니다.
+
+쓰던 OpenAI 코드에서는 주소만 바꾸면 됩니다.
 
 ```diff
 - client = OpenAI()
