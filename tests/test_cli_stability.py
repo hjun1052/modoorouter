@@ -249,6 +249,48 @@ class TestConfigValidation(CliCase):
         self.assertEqual(code, 2)
         self.assertIn("true 또는 false", err)
 
+class TestCookieSync(CliCase):
+    """CD-10: `mor setup` must not overwrite a newer cookie file with an older one."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        xdg = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(xdg, ignore_errors=True))
+        patcher = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(xdg)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.src = xdg / "adot-cli" / "cookies.txt"
+        self.src.parent.mkdir(parents=True)
+        self.src.write_text("old-src", encoding="utf-8")
+        os.utime(self.src, (1_000_000, 1_000_000))
+        self.router = ProviderRouter(config_dir=self.cfg_dir)
+        self.dest = self.router.adot.cookie_path
+
+    def sync(self) -> str:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli._sync_existing_cli_cookies(self.router)
+        return out.getvalue()
+
+    def test_copies_when_destination_is_missing(self) -> None:
+        self.sync()
+        self.assertEqual(self.dest.read_text(encoding="utf-8"), "old-src")
+
+    def test_keeps_newer_destination(self) -> None:
+        self.dest.parent.mkdir(parents=True, exist_ok=True)
+        self.dest.write_text("fresh-login", encoding="utf-8")
+        self.sync()
+        self.assertEqual(self.dest.read_text(encoding="utf-8"), "fresh-login")
+        self.assertFalse(self.dest.with_name(self.dest.name + ".bak").exists())
+
+    def test_replaces_older_destination_and_keeps_backup(self) -> None:
+        self.dest.parent.mkdir(parents=True, exist_ok=True)
+        self.dest.write_text("stale", encoding="utf-8")
+        os.utime(self.dest, (500_000, 500_000))
+        self.sync()
+        self.assertEqual(self.dest.read_text(encoding="utf-8"), "old-src")
+        self.assertEqual(self.dest.with_name(self.dest.name + ".bak").read_text(encoding="utf-8"), "stale")
+
 
 if __name__ == "__main__":
     unittest.main()

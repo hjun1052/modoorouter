@@ -1007,10 +1007,17 @@ def _sync_existing_cli_cookies(router: ProviderRouter) -> int:
         ("eeum", base / "eeumcube-cli" / "cookies.txt"),
     ]
     synced = 0
+    kept = 0
     for pname, src in mapping:
         if src.is_file():
             dest = router.get(pname).cookie_path
             dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest.is_file():
+                if dest.stat().st_mtime >= src.stat().st_mtime:
+                    print(f"  [skip]   {pname}: 이미 더 최근 쿠키가 있어 덮어쓰지 않습니다 ({dest})")
+                    kept += 1
+                    continue
+                shutil.copy2(dest, dest.with_name(dest.name + ".bak"))
             shutil.copy2(src, dest)
             try:
                 os.chmod(dest, 0o600)
@@ -1020,7 +1027,7 @@ def _sync_existing_cli_cookies(router: ProviderRouter) -> int:
             synced += 1
         else:
             print(f"  [skip]   {pname}: 기존 쿠키 파일 없음 ({src})")
-    if synced == 0:
+    if synced == 0 and kept == 0:
         print("동기화할 기존 단독 CLI 쿠키를 찾지 못했습니다.")
     return 0
 
