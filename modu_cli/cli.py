@@ -1,0 +1,577 @@
+"""Unified CLI entrypoint for modu-ai-cli (`modu`): 에이닷올 · 이음큐브 · 톡톡박사."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, List, Optional
+
+from . import __version__
+from .mcp_server import ModuMCPServer, install_mcp_clients, mcp_clients_status, uninstall_mcp_clients
+from .providers import ModuAPIError, ProviderRouter, extract_cookie_from_curl
+from .providers.eeum import OPTIMIZATION_MODES, TTS_VOICES
+from .server import DEFAULT_HOST, DEFAULT_PORT, run_server
+from .service import (
+    STDERR_LOG,
+    STDOUT_LOG,
+    install_service,
+    service_status,
+    start_service,
+    stop_service,
+    uninstall_service,
+)
+
+SUBCOMMANDS = {"chat", "compare", "trend", "tts", "schedules", "status", "auth", "serve", "service", "mcp"}
+
+PROVIDER_LABELS = {
+    "auto": "자동 (에이닷올 → 이음큐브 → 톡톡박사 폴백)",
+    "adot": "SKT 에이닷올 (all.adot.ai · 무로그인)",
+    "eeum": "다음 이음큐브 (eeumcube.daum.net · 무로그인 · 조사모드/TTS)",
+    "toktok": "카카오 톡톡박사 (ai4all.kakao.com · 카카오 쿠키 필요)",
+}
+
+_BANNER_LINES = (
+    " ███╗   ███╗ ██████╗ ██████╗ ██╗   ██╗",
+    " ████╗ ████║██╔═══██╗██╔══██╗██║   ██║",
+    " ██╔████╔██║██║   ██║██║  ██║██║   ██║",
+    " ██║╚██╔╝██║██║   ██║██║  ██║██║   ██║",
+    " ██║ ╚═╝ ██║╚██████╔╝██████╔╝╚██████╔╝",
+    " ╚═╝     ╚═╝ ╚═════╝ ╚═════╝  ╚═════╝ ",
+)
+
+
+def _c(text: str, code: str, stream: Any = None) -> str:
+    st = stream or sys.stdout
+    if os.environ.get("NO_COLOR") or not hasattr(st, "isatty") or not st.isatty():
+        return text
+    return f"\033[{code}m{text}\033[0m"
+
+
+def _render_banner(use_color: bool = True) -> List[str]:
+    if not use_color:
+        return list(_BANNER_LINES)
+    # 3-brand gradient: Adot Blue -> Kakao Warm Gold -> Eeum Mint/Violet
+    stops = [(23, 85, 245), (145, 76, 246), (255, 68, 102), (44, 195, 206)]
+    width = max(len(r) for r in _BANNER_LINES)
+    out: List[str] = []
+    for line in _BANNER_LINES:
+        parts: List[str] = []
+        for x, ch in enumerate(line):
+            if ch == " ":
+                parts.append(" ")
+            else:
+                t = (x / max(width - 1, 1)) * (len(stops) - 1)
+                idx = min(int(t), len(stops) - 2)
+                f = t - idx
+                c0, c1 = stops[idx], stops[idx + 1]
+                r = int(c0[0] + (c1[0] - c0[0]) * f)
+                g = int(c0[1] + (c1[1] - c0[1]) * f)
+                b = int(c0[2] + (c1[2] - c0[2]) * f)
+                parts.append(f"\033[38;2;{r};{g};{b}m{ch}\033[0m")
+        out.append("".join(parts))
+    return out
+
+
+def _read_clipboard() -> str:
+    if sys.platform == "darwin" and shutil.which("pbpaste"):
+        return subprocess.check_output(["pbpaste"], text=True)
+    if os.name == "nt":
+        return subprocess.check_output(["powershell", "-NoProfile", "-Command", "Get-Clipboard"], text=True)
+    for cmd in (["wl-paste"], ["xclip", "-selection", "clipboard", "-o"], ["xsel", "--clipboard", "--output"]):
+        if shutil.which(cmd[0]):
+            return subprocess.check_output(cmd, text=True)
+    raise RuntimeError("클립보드 읽기 도구를 찾지 못했습니다.")
+
+
+def _play_audio(path: Path) -> None:
+    if sys.platform == "darwin" and shutil.which("afplay"):
+        subprocess.run(["afplay", str(path)], check=False)
+    elif shutil.which("ffplay"):
+        subprocess.run(["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", str(path)], check=False)
+
+
+def _run_turn(
+    router: ProviderRouter,
+    prompt: str,
+    provider: str = "auto",
+    conv_id: Optional[str] = None,
+    mode: str = "auto",
+    as_json: bool = False,
+    show_progress: bool = True,
+) -> tuple:
+    streamed = False
+
+    def on_status(msg: str) -> None:
+        if show_progress and not as_json and not streamed:
+            print(_c(f"⋯ {msg}", "2", sys.stderr), file=sys.stderr, flush=True)
+
+    def on_delta(chunk: str) -> None:
+        nonlocal streamed
+        if as_json:
+            return
+        streamed = True
+        sys.stdout.write(chunk)
+        sys.stdout.flush()
+
+    res = router.chat(
+        prompt,
+        provider=provider,
+        conversation_id=conv_id,
+        mode=mode,
+        on_delta=on_delta,
+        on_status=on_status,
+    )
+
+    if as_json:
+        print(
+            json.dumps(
+                {
+                    "provider": res.provider,
+                    "conversation_id": res.conversation_id,
+                    "text": res.text,
+                    "sources": res.sources,
+                    "latency_ms": res.latency_ms,
+                    "error": res.error,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return (1 if res.error else 0), res
+
+    if not streamed and res.text:
+        sys.stdout.write(res.text)
+    if streamed or res.text:
+        if not (res.text or "").endswith("\n"):
+            sys.stdout.write("\n")
+        sys.stdout.flush()
+    if res.sources:
+        print(_c("\n[참고 출처]", "1;36", sys.stdout))
+        for i, s in enumerate(res.sources[:5], 1):
+            print(f"  {i}. {s['title']} ({s['url']})")
+    if show_progress:
+        print(_c(f"[{res.provider} · {res.latency_ms/1000:.1f}s]", "2", sys.stderr), file=sys.stderr)
+    return (1 if res.error else 0), res
+
+
+def _pick_provider(current: str) -> str:
+    keys = ["auto", "adot", "eeum", "toktok"]
+    print(_c(f"프로바이더 선택 (현재: {current})", "1;36", sys.stdout))
+    for i, k in enumerate(keys, 1):
+        mark = _c(" ◀ 현재", "32", sys.stdout) if k == current else ""
+        print(f"  {i}. {k:7s} {PROVIDER_LABELS[k]}{mark}")
+    try:
+        ch = input(_c("번호/이름 입력 (Enter 취소): ", "2", sys.stdout)).strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return current
+    alias = {"1": "auto", "2": "adot", "3": "eeum", "4": "toktok", "에이닷": "adot", "이음": "eeum", "톡톡": "toktok"}
+    res = alias.get(ch, ch)
+    if res in keys:
+        print(_c(f"✓ 프로바이더 변경: {res}", "32", sys.stdout))
+        return res
+    return current
+
+
+def _pick_mode(current: str) -> str:
+    keys = list(OPTIMIZATION_MODES.keys())
+    print(_c(f"이음큐브 조사모드 선택 (현재: {current})", "1;36", sys.stdout))
+    for i, k in enumerate(keys, 1):
+        mark = _c(" ◀ 현재", "32", sys.stdout) if k == current else ""
+        print(f"  {i}. {k:9s} {OPTIMIZATION_MODES[k]}{mark}")
+    try:
+        ch = input(_c("번호/모드 입력 (Enter 취소): ", "2", sys.stdout)).strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return current
+    alias = {"1": "auto", "2": "speed", "3": "balanced", "4": "quality", "자동": "auto", "빠르게": "speed", "균형": "balanced", "깊게": "quality"}
+    res = alias.get(ch, ch)
+    if res in keys:
+        print(_c(f"✓ 조사모드 변경: {res}", "32", sys.stdout))
+        return res
+    return current
+
+
+def _run_repl(router: ProviderRouter, provider: str = "auto", mode: str = "auto") -> int:
+    use_color = not os.environ.get("NO_COLOR") and hasattr(sys.stdout, "isatty") and sys.stdout.isatty()
+    print()
+    for ln in _render_banner(use_color=use_color):
+        print(ln)
+    print(_c(f"  모두의 AI 통합 CLI v{__version__}  (에이닷올 · 이음큐브 · 톡톡박사)", "1;36", sys.stdout))
+    print(_c("  /p 프로바이더 전환 · /mode 조사모드 · /compare 동시비교 · /trend · /tts · /help", "2", sys.stdout))
+    print()
+
+    cur_prov = provider
+    cur_mode = mode
+    conv_ids: dict = {}
+
+    while True:
+        badge = _c(f"[{cur_prov}{':' + cur_mode if cur_prov == 'eeum' and cur_mode != 'auto' else ''}]", "35", sys.stdout)
+        try:
+            line = input(f"{_c('modu', '1;34', sys.stdout)}{badge}{_c('> ', '1;34', sys.stdout)}").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        if not line:
+            continue
+        if line in ("/exit", "/quit", "/q"):
+            return 0
+        if line == "/help":
+            print("  /p [auto|adot|eeum|toktok]  프로바이더 전환 (인자 없으면 메뉴)")
+            print("  /mode [auto|speed|balanced|quality]  이음큐브 조사모드 전환")
+            print("  /compare <질문>             여러 AI에 동시에 질문해 비교")
+            print("  /trend                      실시간 트렌드 키워드")
+            print("  /tts <문장>                 NC 바르코 무료 한국어 TTS 재생")
+            print("  /new                        현재 프로바이더 대화 초기화")
+            print("  /status                     3사 연결/인증 상태 확인")
+            print("  /exit                       종료")
+            continue
+        if line == "/new":
+            conv_ids.pop(cur_prov, None)
+            print("새 대화를 시작합니다.")
+            continue
+        if line == "/p" or line == "/provider" or line.startswith("/p ") or line.startswith("/provider "):
+            arg = line.split(None, 1)[1].strip().lower() if " " in line else ""
+            if arg in ("auto", "adot", "eeum", "toktok"):
+                cur_prov = arg
+                print(_c(f"✓ 프로바이더 변경: {cur_prov}", "32", sys.stdout))
+            else:
+                cur_prov = _pick_provider(cur_prov)
+            continue
+        if line == "/mode" or line.startswith("/mode "):
+            arg = line[5:].strip().lower()
+            if arg in OPTIMIZATION_MODES:
+                cur_mode = arg
+                print(_c(f"✓ 조사모드 변경: {cur_mode}", "32", sys.stdout))
+            else:
+                cur_mode = _pick_mode(cur_mode)
+            continue
+        if line.startswith("/compare "):
+            q = line[9:].strip()
+            if q:
+                _handle_compare(router, [q])
+            continue
+        if line == "/trend":
+            _handle_trend(router, [])
+            continue
+        if line == "/status":
+            _handle_status(router, [])
+            continue
+        if line.startswith("/tts "):
+            txt = line[5:].strip()
+            if txt:
+                with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tf:
+                    tmp = Path(tf.name)
+                try:
+                    tmp.write_bytes(router.eeum.text_to_speech_bytes(txt))
+                    _play_audio(tmp)
+                finally:
+                    try:
+                        tmp.unlink()
+                    except OSError:
+                        pass
+            continue
+        try:
+            _, res = _run_turn(router, line, provider=cur_prov, conv_id=conv_ids.get(cur_prov), mode=cur_mode)
+            if res.conversation_id:
+                conv_ids[cur_prov] = res.conversation_id
+        except ModuAPIError as exc:
+            print(_c(f"오류: {exc}", "31", sys.stderr), file=sys.stderr)
+        print()
+
+
+def _handle_compare(router: ProviderRouter, rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="modu compare", description="에이닷올 · 이음큐브 · 톡톡박사 동시 질문 비교")
+    p.add_argument("prompt", nargs="+", help="비교할 질문")
+    p.add_argument("-p", "--providers", help="쉼표로 구분된 프로바이더 목록 (예: adot,eeum,toktok)")
+    p.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto")
+    p.add_argument("--json", dest="as_json", action="store_true")
+    ns = p.parse_args(rest)
+
+    provs = [x.strip() for x in ns.providers.split(",") if x.strip()] if ns.providers else None
+    results = router.compare(" ".join(ns.prompt), providers=provs, mode=ns.mode)
+    if ns.as_json:
+        print(
+            json.dumps(
+                [{"provider": r.provider, "latency_ms": r.latency_ms, "text": r.text, "error": r.error} for r in results],
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+    for r in results:
+        hdr = f"=== {r.provider.upper()} ({r.latency_ms / 1000:.1f}s) ==="
+        print(_c(hdr, "1;36", sys.stdout))
+        if r.error:
+            print(_c(f"오류: {r.error}", "31", sys.stdout))
+        else:
+            print(r.text or "(빈 응답)")
+        print()
+    return 0
+
+
+def _handle_trend(router: ProviderRouter, rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="modu trend", description="실시간 트렌드 키워드 (이음큐브 무로그인)")
+    p.add_argument("--json", dest="as_json", action="store_true")
+    ns = p.parse_args(rest)
+    data = router.eeum.get_trends()
+    if ns.as_json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    print(_c("실시간 트렌드 키워드", "1;36", sys.stdout) + (f"  {_c(data.get('updated_at') or '', '2', sys.stdout)}"))
+    for it in data.get("keywords") or []:
+        st = f" [{it['status']}]" if it.get("status") else ""
+        print(f"  {int(it['rank']):2d}. {it['keyword']}{_c(st, '33', sys.stdout)}")
+    return 0
+
+
+def _handle_tts(router: ProviderRouter, rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="modu tts", description="NC 바르코 무료 한국어 TTS (이음큐브 무로그인)")
+    p.add_argument("text", nargs="*", help="합성할 텍스트 (생략 시 stdin)")
+    p.add_argument("-o", "--output", default="modu_tts.mp3")
+    p.add_argument("--voice", default="mina", help=f"화자 ({', '.join(TTS_VOICES)})")
+    p.add_argument("--speed", type=float, default=1.0)
+    p.add_argument("--play", action="store_true")
+    p.add_argument("--list-voices", action="store_true")
+    ns = p.parse_args(rest)
+    if ns.list_voices:
+        for k, v in TTS_VOICES.items():
+            print(f"  {k:10s}  {v['name']:10s}  {v['description']}")
+        return 0
+    text = " ".join(ns.text).strip() or (sys.stdin.read().strip() if not sys.stdin.isatty() else "")
+    if not text:
+        print("합성할 텍스트를 입력하세요.", file=sys.stderr)
+        return 1
+    mp3 = router.eeum.text_to_speech_bytes(text, voice=ns.voice, speed=ns.speed)
+    out = Path(ns.output).expanduser()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(mp3)
+    print(f"TTS 저장 완료: {out} ({len(mp3):,} bytes, voice={ns.voice})")
+    if ns.play:
+        _play_audio(out)
+    return 0
+
+
+def _handle_status(router: ProviderRouter, rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="modu status", description="3사 프로바이더 연결 상태 확인")
+    p.add_argument("--json", dest="as_json", action="store_true")
+    ns = p.parse_args(rest)
+    statuses = []
+    for name in ("adot", "eeum", "toktok"):
+        try:
+            statuses.append(router.get(name).status())
+        except Exception as exc:
+            statuses.append({"provider": name, "error": str(exc)})
+    if ns.as_json:
+        print(json.dumps(statuses, ensure_ascii=False, indent=2))
+        return 0
+    print(_c("모두의 AI 3사 연결 상태", "1;36", sys.stdout))
+    for st in statuses:
+        pname = st["provider"]
+        if st.get("error"):
+            state = _c(f"오류 ({st['error']})", "31", sys.stdout)
+        elif st.get("authenticated"):
+            state = _c("로그인됨 ✓", "32", sys.stdout)
+        elif st.get("anonymous"):
+            state = _c("익명 세션 준비됨 ✓ (무로그인)", "36", sys.stdout)
+        else:
+            state = _c("쿠키 미등록 (modu auth toktok import-curl --clipboard)", "33", sys.stdout)
+        print(f"  {pname:8s} : {state}")
+    return 0
+
+
+def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="modu auth", description="프로바이더별 쿠키 등록/초기화")
+    p.add_argument("provider", choices=["adot", "eeum", "toktok"])
+    p.add_argument("action", choices=["set-cookie", "import-curl", "logout", "status"], default="status", nargs="?")
+    p.add_argument("value", nargs="?")
+    p.add_argument("--clipboard", action="store_true")
+    ns = p.parse_args(rest)
+
+    prov = router.get(ns.provider)
+    if ns.action == "status":
+        print(json.dumps(prov.status(), ensure_ascii=False, indent=2))
+        return 0
+    if ns.action == "logout":
+        prov.clear_session()
+        print(f"{ns.provider} 쿠키를 초기화했습니다.")
+        return 0
+    raw = _read_clipboard() if ns.clipboard else (ns.value or (sys.stdin.read() if not sys.stdin.isatty() else input("쿠키/cURL 입력: ")))
+    cookie_val = extract_cookie_from_curl(raw) if ns.action == "import-curl" else raw.strip()
+    if not cookie_val:
+        print("쿠키를 찾지 못했습니다.", file=sys.stderr)
+        return 1
+    prov.set_cookie_header(cookie_val)
+    print(f"{ns.provider} 쿠키를 저장했습니다.")
+    return 0
+
+
+def _handle_service(rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="modu service", description="백그라운드 상시 실행 관리 (launchd / systemd / schtasks)")
+    sub = p.add_subparsers(dest="svc_cmd")
+    p_in = sub.add_parser("install")
+    p_in.add_argument("--host", default=DEFAULT_HOST)
+    p_in.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_in.add_argument("--api-key", default=None)
+    sub.add_parser("uninstall")
+    sub.add_parser("start")
+    sub.add_parser("stop")
+    sub.add_parser("status")
+    p_l = sub.add_parser("logs")
+    p_l.add_argument("-n", "--lines", type=int, default=40)
+    ns = p.parse_args(rest or ["status"])
+    cmd = ns.svc_cmd or "status"
+    modu_bin = Path(__file__).resolve().parent.parent / "bin" / "modu"
+    try:
+        if cmd == "install":
+            cfg = install_service(modu_bin, host=ns.host, port=ns.port, api_key=ns.api_key)
+            print(f"백그라운드 서비스 등록 및 시작 완료: {cfg}\n  - 엔드포인트: http://{ns.host}:{ns.port}/v1")
+            return 0
+        if cmd == "uninstall":
+            print("제거 완료" if uninstall_service() else "등록된 서비스가 없습니다.")
+            return 0
+        if cmd == "start":
+            start_service()
+            print("서비스를 시작했습니다.")
+            return 0
+        if cmd == "stop":
+            stop_service()
+            print("서비스를 중지했습니다.")
+            return 0
+        if cmd == "status":
+            st = service_status()
+            print(f"플랫폼      : {st['backend']}\n라벨        : {st['label']}\n등록 여부   : {'등록됨' if st['installed'] else '미등록'}\n실행 상태   : {'실행 중' if st['running'] else '중지됨'}\n설정 경로   : {st['config_path']}")
+            return 0
+        if cmd == "logs":
+            for label, path in [("stdout", STDOUT_LOG), ("stderr", STDERR_LOG)]:
+                if path.exists():
+                    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if lines:
+                        print(_c(f"=== {label}: {path} ===", "1;36", sys.stdout))
+                        print("\n".join(lines[-ns.lines :]))
+            return 0
+    except RuntimeError as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        return 1
+    return 1
+
+
+def _handle_mcp(rest: List[str]) -> int:
+    if not rest:
+        return ModuMCPServer().serve_stdio()
+    p = argparse.ArgumentParser(prog="modu mcp")
+    sub = p.add_subparsers(dest="mcp_cmd")
+    p_in = sub.add_parser("install")
+    p_in.add_argument("targets", nargs="*")
+    p_un = sub.add_parser("uninstall")
+    p_un.add_argument("targets", nargs="*")
+    sub.add_parser("status")
+    ns = p.parse_args(rest)
+    if ns.mcp_cmd == "install":
+        for label, status, detail in install_mcp_clients(ns.targets or None):
+            print(f"  [{status}] {label}: {detail}")
+        return 0
+    if ns.mcp_cmd == "uninstall":
+        for label, status, detail in uninstall_mcp_clients(ns.targets or None):
+            print(f"  [{status}] {label}: {detail}")
+        return 0
+    if ns.mcp_cmd == "status":
+        for label, reg, path in mcp_clients_status():
+            print(f"  {label:16s} : {'등록됨' if reg else '미등록'}  ({path})")
+        return 0
+    return ModuMCPServer().serve_stdio()
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    try:
+        router = ProviderRouter()
+        if args and args[0] in SUBCOMMANDS:
+            sub, rest = args[0], args[1:]
+            if sub == "compare":
+                return _handle_compare(router, rest)
+            if sub == "trend":
+                return _handle_trend(router, rest)
+            if sub == "tts":
+                return _handle_tts(router, rest)
+            if sub == "schedules":
+                print(json.dumps(router.toktok.list_schedules(), ensure_ascii=False, indent=2))
+                return 0
+            if sub == "status":
+                return _handle_status(router, rest)
+            if sub == "auth":
+                return _handle_auth(router, rest)
+            if sub == "serve":
+                p = argparse.ArgumentParser(prog="modu serve")
+                p.add_argument("--host", default=DEFAULT_HOST)
+                p.add_argument("--port", type=int, default=DEFAULT_PORT)
+                p.add_argument("--api-key", default=None)
+                ns = p.parse_args(rest)
+                return run_server(host=ns.host, port=ns.port, api_key=ns.api_key)
+            if sub == "service":
+                return _handle_service(rest)
+            if sub == "mcp":
+                return _handle_mcp(rest)
+            if sub == "chat":
+                p = argparse.ArgumentParser(prog="modu chat")
+                p.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "toktok"], default="auto")
+                p.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto")
+                ns = p.parse_args(rest)
+                return _run_repl(router, provider=ns.provider, mode=ns.mode)
+
+        parser = argparse.ArgumentParser(
+            prog="modu",
+            description="한국 '모두의 AI' 3사 통합 CLI (에이닷올 · 이음큐브 · 톡톡박사) · OpenAI 게이트웨이 · MCP",
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+            epilog=(
+                "사용 예시:\n"
+                '  modu "오늘 서울 날씨 어때?"             자동 폴백 질문 (에이닷올 → 이음큐브)\n'
+                '  modu -p eeum -m quality "AI 시장 분석"  이음큐브 깊은 조사(Deep Research)\n'
+                '  modu compare "2026년 코스피 전망"       3사 동시 병렬 비교!\n'
+                "  modu trend                             실시간 트렌드 키워드 (무로그인)\n"
+                '  modu tts "안녕하세요" -o hi.mp3 --play  NC 바르코 무료 한국어 TTS\n'
+                "  modu serve --port 8790                 통합 OpenAI 게이트웨이 (Chat + TTS)\n"
+                "  modu mcp install                       Claude/Cursor/Antigravity MCP 원클릭 등록\n"
+            ),
+        )
+        parser.add_argument("-v", "--version", action="version", version=f"modu-ai-cli {__version__}")
+        parser.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "toktok"], default="auto", help="프로바이더 선택 (기본: auto)")
+        parser.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto", help="이음큐브 조사모드")
+        parser.add_argument("--conv", dest="conv_id", help="특정 대화/스레드 ID")
+        parser.add_argument("--no-progress", action="store_true")
+        parser.add_argument("--json", dest="as_json", action="store_true")
+        parser.add_argument("prompt", nargs="*", help="질문 또는 서브커맨드 (chat, compare, trend, tts, schedules, status, auth, serve, service, mcp)")
+        ns = parser.parse_args(args)
+
+        stdin_txt = sys.stdin.read().strip() if not sys.stdin.isatty() else ""
+        prompt_arg = " ".join(ns.prompt).strip()
+        full_prompt = f"{prompt_arg}\n\n{stdin_txt}".strip() if (prompt_arg and stdin_txt) else (prompt_arg or stdin_txt)
+
+        if not full_prompt:
+            return _run_repl(router, provider=ns.provider, mode=ns.mode)
+
+        code, _ = _run_turn(
+            router,
+            full_prompt,
+            provider=ns.provider,
+            conv_id=ns.conv_id,
+            mode=ns.mode,
+            as_json=ns.as_json,
+            show_progress=not ns.no_progress,
+        )
+        return code
+    except KeyboardInterrupt:
+        return 130
+    except ModuAPIError as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

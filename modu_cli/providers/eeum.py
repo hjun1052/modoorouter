@@ -1,0 +1,412 @@
+"""Daum/Kakao 이음큐브 (https://eeumcube.daum.net/moai?w=ai) provider for modu-ai-cli."""
+
+from __future__ import annotations
+
+import base64
+import http.cookiejar
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from . import (
+    USER_AGENT,
+    ChatResponse,
+    ModuAPIError,
+    atomic_write_text,
+    load_json_file,
+    set_cookie_header,
+)
+
+EEUM_BASE_URL = "https://eeumcube.daum.net"
+EEUM_GATEWAY_URL = "https://gateway.daum.net"
+EEUM_PROFILE = "AURORA_CHAT"
+
+OPTIMIZATION_MODES: Dict[str, str] = {
+    "auto": "자동 (질문에 맞춰 빠르게·균형 선택)",
+    "speed": "빠르게 (짧은 조사)",
+    "balanced": "균형 (기본 깊이)",
+    "quality": "깊게 (더 많은 조사)",
+}
+
+TTS_VOICES: Dict[str, Dict[str, str]] = {
+    "mina": {"uuid": "cbd32a31-229b-5274-b4db-ada01389cf9b", "name": "미나(중립)", "description": "여성, 청년, 부드러운"},
+    "marceline": {"uuid": "4e1a0253-2c79-5d61-92fd-c7195fd7e5aa", "name": "마르셀린(중립)", "description": "여성, 청년, 차분한"},
+    "leila": {"uuid": "8c02e41a-0e48-5187-801d-3a9dcd9f13c7", "name": "레일라(중립)", "description": "여성, 중년, 차분한"},
+    "lucas": {"uuid": "d0ce44e4-2940-5e53-943b-3c65e992ea88", "name": "루카스(중립)", "description": "남성, 청년, 부드러운"},
+    "mathias": {"uuid": "bf8ec214-eab6-5e38-823b-44bcec74faf4", "name": "마티아스(중립)", "description": "남성, 중년, 부드러운"},
+}
+
+
+def _split_utf8(text: str, max_bytes: int = 1150) -> List[str]:
+    cleaned = text.strip()
+    if not cleaned:
+        return []
+    if len(cleaned.encode("utf-8")) <= max_bytes:
+        return [cleaned]
+    chunks: List[str] = []
+    cur = ""
+    for sent in re.split(r"(?<=[.!?。\n])\s+", cleaned):
+        if len(sent.encode("utf-8")) <= max_bytes:
+            cand = f"{cur} {sent}".strip() if cur else sent
+            if len(cand.encode("utf-8")) <= max_bytes:
+                cur = cand
+            else:
+                if cur:
+                    chunks.append(cur)
+                cur = sent
+        else:
+            if cur:
+                chunks.append(cur)
+                cur = ""
+            part = ""
+            for ch in sent:
+                if len((part + ch).encode("utf-8")) > max_bytes:
+                    chunks.append(part)
+                    part = ch
+                else:
+                    part += ch
+            cur = part
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def _extract_aurora(patches: Any) -> Tuple[str, List[Dict[str, str]]]:
+    texts: List[str] = []
+    sources: List[Dict[str, str]] = []
+    seen: set = set()
+
+    def walk(obj: Any) -> None:
+        if isinstance(obj, dict):
+            url = obj.get("url") or obj.get("href") or obj.get("link")
+            if isinstance(url, str) and url.startswith(("http://", "https://")) and url not in seen:
+                seen.add(url)
+                sources.append({"title": str(obj.get("title") or obj.get("name") or url), "url": url})
+            if obj.get("op") in ("append", "add", "replace") and isinstance(obj.get("value"), str):
+                if any(k in str(obj.get("path") or "") for k in ("text", "markdown", "content", "body")):
+                    texts.append(obj["value"])
+            for v in obj.values():
+                walk(v)
+        elif isinstance(obj, list):
+            for it in obj:
+                walk(it)
+
+    walk(patches)
+    return "".join(texts), sources
+
+
+class EeumProvider:
+    name = "eeum"
+    display_name = "다음 이음큐브"
+
+    def __init__(self, base_url: str = EEUM_BASE_URL, config_dir: Optional[Path] = None, timeout: int = 90) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.config_dir = config_dir or (Path.home() / ".config" / "modu-ai-cli" / "eeum")
+        self.cookie_path = self.config_dir / "cookies.txt"
+        self.state_path = self.config_dir / "state.json"
+        self.timeout = timeout
+        self.jar = http.cookiejar.MozillaCookieJar(str(self.cookie_path))
+        if self.cookie_path.is_file():
+            try:
+                self.jar.load(ignore_discard=True, ignore_expires=True)
+            except Exception:
+                pass
+        self._opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def save_cookies(self) -> None:
+        self.config_dir.mkdir(parents=True, exist_ok=True)
+        self.jar.save(ignore_discard=True, ignore_expires=True)
+        try:
+            os.chmod(self.cookie_path, 0o600)
+        except OSError:
+            pass
+
+    def has_cookies(self) -> bool:
+        return any(c.name == "__Host-ai_sid" for c in self.jar)
+
+    def set_cookie_header(self, raw_cookie: str) -> None:
+        host = urllib.parse.urlparse(self.base_url).hostname or "eeumcube.daum.net"
+        set_cookie_header(self.jar, raw_cookie, ".daum.net", host)
+        self.save_cookies()
+
+    def clear_session(self) -> None:
+        self.jar.clear()
+        if self.cookie_path.exists():
+            try:
+                self.cookie_path.unlink()
+            except OSError:
+                pass
+
+    def ensure_session(self) -> None:
+        if self.has_cookies():
+            return
+        req = urllib.request.Request(f"{self.base_url}/moai?w=ai", headers={"User-Agent": USER_AGENT})
+        try:
+            with self._opener.open(req, timeout=20) as r:
+                r.read()
+        except urllib.error.HTTPError as exc:
+            try:
+                raise ModuAPIError(f"이음큐브 세션 초기화 실패 (HTTP {exc.code})", provider="eeum", status=exc.code) from exc
+            finally:
+                try:
+                    exc.close()
+                except Exception:
+                    pass
+        self.save_cookies()
+
+    def status(self) -> Dict[str, Any]:
+        self.ensure_session()
+        return {
+            "provider": "eeum",
+            "authenticated": False,
+            "anonymous": True,
+            "cookie_path": str(self.cookie_path),
+        }
+
+    def _headers(self, accept: str = "application/json", json_body: bool = False) -> Dict[str, str]:
+        h = {
+            "User-Agent": USER_AGENT,
+            "Origin": self.base_url,
+            "Referer": f"{self.base_url}/moai?w=ai",
+            "X-Requested-With": "XMLHttpRequest",
+            "Accept": accept,
+        }
+        if json_body:
+            h["Content-Type"] = "application/json"
+        return h
+
+    def chat(
+        self,
+        prompt: str,
+        conversation_id: Optional[str] = None,
+        mode: str = "auto",
+        on_delta: Optional[Callable[[str], None]] = None,
+        on_status: Optional[Callable[[str], None]] = None,
+    ) -> ChatResponse:
+        t0 = time.monotonic()
+        self.ensure_session()
+        st = load_json_file(self.state_path)
+        turns = st.get("turns") if isinstance(st.get("turns"), dict) else {}
+        turn = int(turns.get(conversation_id, 0)) + 1 if conversation_id else 1
+        payload: Dict[str, Any] = {
+            "q": prompt,
+            "turn": turn,
+            "delivery": "delta",
+            "keep_running": True,
+        }
+        if mode in OPTIMIZATION_MODES:
+            payload["optimization_mode"] = mode
+        if conversation_id:
+            payload["thread_id"] = conversation_id
+
+        url = f"{self.base_url}/ai/moai/stream?profile={EEUM_PROFILE}"
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        tid = conversation_id or ""
+        streamed: List[str] = []
+        final_text = ""
+        sources: List[Dict[str, str]] = []
+        seen_urls: set = set()
+        discarded = False
+
+        for attempt in range(3):
+            req = urllib.request.Request(url, data=body, headers=self._headers("text/event-stream", True), method="POST")
+            try:
+                with self._opener.open(req, timeout=self.timeout) as resp:
+                    cur_ev = ""
+                    data_lines: List[str] = []
+
+                    def handle(ev_name: str, raw_data: str) -> None:
+                        nonlocal tid, final_text, discarded
+                        if not raw_data:
+                            return
+                        try:
+                            d = json.loads(raw_data)
+                        except json.JSONDecodeError:
+                            return
+                        if not isinstance(d, dict):
+                            return
+                        if ev_name == "thread" and d.get("thread_id"):
+                            tid = str(d["thread_id"])
+                        elif ev_name == "snapshot":
+                            if d.get("thread_id") and not tid:
+                                tid = str(d["thread_id"])
+                            if d.get("answer_discarded"):
+                                discarded = True
+                            act = d.get("activity")
+                            if isinstance(act, dict) and act.get("code") and on_status:
+                                on_status(str(act["code"]))
+                            aur = d.get("aurora")
+                            if isinstance(aur, dict):
+                                pt, ps = _extract_aurora(aur.get("patches") or aur.get("state") or [])
+                                for s in ps:
+                                    if s["url"] not in seen_urls:
+                                        seen_urls.add(s["url"])
+                                        sources.append(s)
+                                if pt:
+                                    streamed.append(pt)
+                                    if on_delta:
+                                        on_delta(pt)
+                        elif ev_name == "thread.item.done":
+                            item = d.get("item")
+                            if isinstance(item, dict) and item.get("type") == "assistant_message":
+                                parts = [
+                                    str(c.get("text"))
+                                    for c in (item.get("content") or [])
+                                    if isinstance(c, dict) and c.get("type") == "output_text" and c.get("text")
+                                ]
+                                txt = "".join(parts)
+                                if txt:
+                                    already = "".join(streamed)
+                                    if on_delta and not already:
+                                        on_delta(txt)
+                                    elif on_delta and txt.startswith(already) and len(txt) > len(already):
+                                        on_delta(txt[len(already) :])
+                                    final_text = txt
+
+                    for raw in resp:
+                        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                        if not line:
+                            if data_lines:
+                                handle(cur_ev, "\n".join(data_lines))
+                                data_lines = []
+                            cur_ev = ""
+                            continue
+                        if line.startswith("event:"):
+                            cur_ev = line[6:].strip()
+                        elif line.startswith("data:"):
+                            data_lines.append(line[5:].lstrip())
+                    if data_lines:
+                        handle(cur_ev, "\n".join(data_lines))
+                break
+            except urllib.error.HTTPError as exc:
+                try:
+                    err = exc.read().decode("utf-8", errors="replace")
+                    if exc.code in (429, 502, 503, 504) and attempt < 2:
+                        delay = 3.0
+                        try:
+                            j = json.loads(err)
+                            if isinstance(j, dict) and isinstance(j.get("retry_after_sec"), (int, float)):
+                                delay = min(max(float(j["retry_after_sec"]), 1.0), 10.0)
+                        except Exception:
+                            pass
+                        if on_status:
+                            on_status(f"이음큐브 혼잡(HTTP {exc.code}) — {delay:.0f}초 후 재시도")
+                        time.sleep(delay)
+                        continue
+                    raise ModuAPIError(f"이음큐브 HTTP {exc.code}: {err[:200]}", provider="eeum", status=exc.code) from exc
+                finally:
+                    try:
+                        exc.close()
+                    except Exception:
+                        pass
+
+        out_text = final_text or "".join(streamed)
+        if tid:
+            turns[tid] = turn
+            st["turns"] = turns
+            st["last_conversation_id"] = tid
+            atomic_write_text(self.state_path, json.dumps(st, ensure_ascii=False, indent=2))
+        self.save_cookies()
+        return ChatResponse(
+            provider="eeum",
+            conversation_id=tid,
+            text=out_text,
+            sources=sources,
+            latency_ms=int((time.monotonic() - t0) * 1000),
+            error="이음큐브가 응답을 생성하지 않았습니다 (answer_discarded)." if (discarded and not out_text) else None,
+        )
+
+    def get_trends(self) -> Dict[str, Any]:
+        self.ensure_session()
+        req_t = urllib.request.Request(
+            f"{self.base_url}/ai/moai/trend/ticket",
+            data=b"{}",
+            headers=self._headers("application/json", True),
+            method="POST",
+        )
+        with self._opener.open(req_t, timeout=15) as r:
+            tk = json.loads(r.read().decode("utf-8")).get("ticket")
+        if not tk:
+            raise ModuAPIError("트렌드 티켓 발급 실패", provider="eeum")
+        req = urllib.request.Request(
+            f"{EEUM_GATEWAY_URL}/realtime-trend/web-v1/keywords",
+            headers={
+                "User-Agent": USER_AGENT,
+                "Origin": self.base_url,
+                "Referer": f"{self.base_url}/",
+                "Authorization": f"Bearer {tk}",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        kws = [
+            {
+                "rank": it.get("displayRank") or i,
+                "keyword": (it.get("expandedKeyword") or it.get("keyword") or "").strip(),
+                "status": it.get("status") or "",
+            }
+            for i, it in enumerate(data.get("data") or [], 1)
+            if isinstance(it, dict) and (it.get("expandedKeyword") or it.get("keyword"))
+        ]
+        return {"updated_at": data.get("updatedAt") or "", "keywords": kws}
+
+    def resolve_voice(self, voice: str) -> str:
+        v = (voice or "mina").strip().lower()
+        aliases = {"alloy": "mina", "nova": "marceline", "shimmer": "leila", "echo": "lucas", "onyx": "mathias"}
+        v = aliases.get(v, v)
+        if v in TTS_VOICES:
+            return TTS_VOICES[v]["uuid"]
+        if re.fullmatch(r"[0-9a-f-]{36}", v):
+            return v
+        return TTS_VOICES["mina"]["uuid"]
+
+    def text_to_speech_bytes(self, text: str, voice: str = "mina", speed: float = 1.0) -> bytes:
+        self.ensure_session()
+        v_uuid = self.resolve_voice(voice)
+        parts: List[bytes] = []
+        for chunk in _split_utf8(text):
+            req_t = urllib.request.Request(
+                f"{self.base_url}/ai/moai/tts/ticket",
+                data=b"{}",
+                headers=self._headers("application/json", True),
+                method="POST",
+            )
+            with self._opener.open(req_t, timeout=15) as r:
+                tk = json.loads(r.read().decode("utf-8")).get("ticket")
+            if not tk:
+                raise ModuAPIError("TTS 티켓 발급 실패", provider="eeum")
+            body = json.dumps(
+                {
+                    "text": chunk,
+                    "voice": v_uuid,
+                    "language": "korean",
+                    "properties": {"speed": float(speed), "pitch": 1},
+                    "media_type": "mp3",
+                },
+                ensure_ascii=False,
+            ).encode("utf-8")
+            req = urllib.request.Request(
+                f"{EEUM_GATEWAY_URL}/media/voice-tts/v1/tts",
+                data=body,
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Origin": self.base_url,
+                    "Referer": f"{self.base_url}/",
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {tk}",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=30) as r:
+                res = json.loads(r.read().decode("utf-8"))
+            b64 = ((res.get("data") or {}).get("audio")) if isinstance(res, dict) else None
+            if not b64:
+                raise ModuAPIError("TTS 응답에 audio 데이터가 없습니다.", provider="eeum")
+            parts.append(base64.b64decode(b64))
+        return b"".join(parts)

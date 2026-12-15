@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "modu-ai-cli"
+version = "0.1.0"
+description = "Unified zero-dependency CLI, OpenAI-compatible gateway (Chat + free Korean TTS), and MCP server for Korean '모두의 AI' (에이닷올 · 이음큐브 · 톡톡박사)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+dependencies = []
+
+[project.scripts]
+modu = "modu_cli.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["modu_cli*"]
