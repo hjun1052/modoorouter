@@ -231,7 +231,7 @@ def _client_paths() -> Dict[str, Tuple[str, Path]]:
 
 
 def _resolve_cmd() -> Tuple[str, List[str]]:
-    found = shutil.which("modu")
+    found = shutil.which("mor") or shutil.which("modu")
     return (found, ["mcp"]) if found else (sys.executable, ["-m", "modu_cli", "mcp"])
 
 

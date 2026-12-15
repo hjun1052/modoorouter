@@ -9,7 +9,7 @@
 [![Dependencies: Zero](https://img.shields.io/badge/dependencies-0%20(stdlib%20only)-2ea44f)](./pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-> **SKT 에이닷올**(`all.adot.ai`) · **다음 이음큐브**(`eeumcube.daum.net`) · **카카오 톡톡박사**(`ai4all.kakao.com`)를 **하나의 OpenRouter급 무료 OpenAI 호환 API(`:8790`), 로컬 웹 대시보드, 무료 한국어 TTS API, CLI(`modu` / `modoorouter`), MCP 서버**로 통합합니다.
+> **SKT 에이닷올**(`all.adot.ai`) · **다음 이음큐브**(`eeumcube.daum.net`) · **카카오 톡톡박사**(`ai4all.kakao.com`)를 **하나의 OpenRouter급 무료 OpenAI 호환 API(`:8790`), 로컬 웹 대시보드, 무료 한국어 TTS API, CLI(`mor`, 별칭 `modu`/`modoorouter`), MCP 서버**로 통합합니다.
 >
 > - **공식 문서 & API 가이드**: [한국어](https://hjun1052.github.io/modoorouter/) · [English](https://hjun1052.github.io/modoorouter/en/)
 > - **의존성 0개**: 순수 Python 3.9+ 표준 라이브러리 (`macOS / Linux / Windows`)
@@ -47,32 +47,32 @@ ln -sf "$PWD/modoorouter/bin/modu" ~/.local/bin/modu
 
 ---
 
-## 빠른 사용법
+## 빠른 사용법 (`mor`, 별칭 `modu` / `modoorouter`)
 
 ```bash
 # 1. OpenAI 호환 API 게이트웨이 + 로컬 웹 대시보드 시작 (http://127.0.0.1:8790/)
-modu serve --port 8790
-modu dashboard
+mor serve --port 8790
+mor dashboard
 
-# 2. 초기 로그인·쿠키 연동 마법사 (선택 — 에이닷올·이음큐브 TTS는 무로그인 가능)
-modu setup
+# 2. 초기 로그인·쿠키 연동 마법사 (Chrome/Arc/Brave/Edge/Whale/Firefox 자동 쿠키 추출!)
+mor setup
 
 # 3. 오픈라우터식 모델 호출 · 병렬 레이스 · 3사 비교 · 파일 첨부
-modu "한국 모두의 AI 3사 특징 요약해줘"
-modu -M daum/eeumcube:quality "2026 AI 반도체 동향 깊게 조사해줘"
-modu race "가장 빠른 AI가 먼저 답해줘"
-modu compare "파이썬 asyncio 장단점"
-modu -f app.py -s "핵심 버그만 3줄로" "이 코드 리뷰해줘"
+mor "한국 모두의 AI 3사 특징 요약해줘"
+mor -M daum/eeumcube:quality "2026 AI 반도체 동향 깊게 조사해줘"
+mor race "가장 빠른 AI가 먼저 답해줘"
+mor compare "파이썬 asyncio 장단점"
+mor -f app.py -s "핵심 버그만 3줄로" "이 코드 리뷰해줘"
 
 # 4. 무료 한국어 TTS & 다음 실시간 트렌드 (무로그인)
-modu tts "안녕하세요, 모두라우터 무료 한국어 음성입니다." -v mina -o hello.mp3 --play
-modu trend
+mor tts "안녕하세요, 모두라우터 무료 한국어 음성입니다." -v mina -o hello.mp3 --play
+mor trend
 
 # 5. 환경 진단 · 상시 데몬 · MCP 원클릭 등록 · 선택적 API 키 발급
-modu doctor
-modu service install
-modu mcp install
-modu key create
+mor doctor
+mor service install
+mor mcp install
+mor key create
 ```
 
 ### OpenAI Python SDK 연동 (무료 한국어 Chat API + 무료 한국어 TTS API)

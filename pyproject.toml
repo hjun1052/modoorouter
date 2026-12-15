@@ -12,6 +12,7 @@ license = {text = "MIT"}
 dependencies = []
 
 [project.scripts]
+mor = "modu_cli.cli:main"
 modu = "modu_cli.cli:main"
 modoorouter = "modu_cli.cli:main"
 

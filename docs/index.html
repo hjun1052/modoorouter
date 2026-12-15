@@ -508,18 +508,18 @@
           </div>
 
           <div class="code-pane active" data-code-pane="unix">
-<pre><code># 1. 원라인 설치 (외부 패키지 설치 불필요 · modu &amp; modoorouter 자동 등록)
+<pre><code># 1. 원라인 설치 (외부 패키지 0개 · 기본 명령어 mor, 별칭 modu / modoorouter 자동 등록)
 curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash
 
-# 2. 초기 로그인 마법사 (선택 — Firefox/Zen 감지 시 자동 열기 &amp; 쿠키 자동 추출)
-modu setup
+# 2. 브라우저 자동 로그인 마법사 (Chrome/Arc/Brave/Edge/Whale/Firefox 자동 쿠키 추출!)
+mor setup
 
-# 3. 웹 대시보드(:8790) + 오픈라우터식 모델 호출 · 병렬 레이스 · 무료 한국어 TTS
-modu serve --port 8790          # http://127.0.0.1:8790/
-modu "한국 모두의 AI 3사 차이점 3줄 요약"
-modu -M daum/eeumcube:quality "2026 AI 반도체 동향"
-modu race "가장 빠른 AI가 먼저 답해줘"
-modu tts "안녕하세요, 무료 한국어 음성입니다." -v mina -o voice.mp3</code></pre>
+# 3. OpenRouter급 웹 대시보드(:8790) + 모델 호출 · 병렬 레이스 · 무료 한국어 TTS
+mor serve --port 8790           # http://127.0.0.1:8790/
+mor "한국 모두의 AI 3사 차이점 3줄 요약"
+mor -M daum/eeumcube:quality "2026 AI 반도체 동향"
+mor race "가장 빠른 AI가 먼저 답해줘"
+mor tts "안녕하세요, 무료 한국어 음성입니다." -v mina -o voice.mp3</code></pre>
           </div>
 
           <div class="code-pane" data-code-pane="win">

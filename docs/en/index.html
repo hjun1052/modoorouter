@@ -473,17 +473,17 @@
           </div>
 
           <div class="code-pane active" data-code-pane="unix">
-<pre><code># 1. One-line install (zero pip dependencies · registers modu &amp; modoorouter)
+<pre><code># 1. One-line install (zero pip dependencies · registers mor, plus modu &amp; modoorouter aliases)
 curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash
 
-# 2. Interactive setup wizard (auto-opens Firefox/Zen for 1-Enter cookie import)
-modu setup
+# 2. Interactive setup wizard (auto-extracts cookies via Chrome/Arc/Brave/Edge/Whale/Firefox)
+mor setup
 
 # 3. Local OpenRouter-style Dashboard (:8790), race, compare, and free Korean TTS
-modu serve --port 8790          # http://127.0.0.1:8790/
-modu -M daum/eeumcube:quality "2026 AI chip trends"
-modu race "Fastest Korean AI answer"
-modu tts "안녕하세요, 모두라우터 무료 음성입니다." -v mina -o voice.mp3</code></pre>
+mor serve --port 8790           # http://127.0.0.1:8790/
+mor -M daum/eeumcube:quality "2026 AI chip trends"
+mor race "Fastest Korean AI answer"
+mor tts "안녕하세요, 모두라우터 무료 음성입니다." -v mina -o voice.mp3</code></pre>
           </div>
 
           <div class="code-pane" data-code-pane="win">

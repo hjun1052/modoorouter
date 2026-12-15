@@ -276,7 +276,7 @@ def _run_repl(router: ProviderRouter, provider: str = "auto", mode: str = "auto"
         label = cur_model or (f"{cur_prov}:{cur_mode}" if cur_prov == "eeum" and cur_mode != "auto" else cur_prov)
         badge = _c(f"[{label}]", "35", sys.stdout)
         try:
-            line = input(f"{_c('modu', '1;34', sys.stdout)}{badge}{_c('> ', '1;34', sys.stdout)}").strip()
+            line = input(f"{_c('mor', '1;34', sys.stdout)}{badge}{_c('> ', '1;34', sys.stdout)}").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
@@ -1070,22 +1070,22 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return _run_repl(router, provider=ns.provider, mode=ns.mode, model=ns.model)
 
         parser = argparse.ArgumentParser(
-            prog="modu",
-            description="한국 '모두의 AI' 3사 통합 CLI (OpenRouter-grade · 에이닷올 · 이음큐브 · 톡톡박사) · OpenAI 게이트웨이 · MCP",
+            prog="mor",
+            description="ModooRouter (모두라우터) — 한국 무료 AI 3사 통합 API · CLI · MCP (별칭: modu, modoorouter)",
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog=(
                 "사용 예시:\n"
-                '  modu "오늘 서울 날씨 어때?"                      자동 폴백 질문 (modu/auto)\n'
-                '  modu --model daum/eeumcube:quality "AI 분석"    오픈라우터식 모델 지정 (깊은 조사)\n'
-                '  modu --model modu/auto:race "빠른 요약"         가장 빠른 프로바이더 응답 채택\n'
-                '  modu -f app.py "이 코드 리뷰해줘"               로컬 파일 첨부 질문\n'
-                '  modu compare "2026년 코스피 전망"               3사 동시 병렬 비교\n'
-                "  modu models / modu doctor                      모델 카탈로그 & 종합 환경 진단\n"
-                '  modu tts "안녕하세요" -o hi.mp3 --play          NC 바르코 무료 한국어 TTS\n'
-                "  modu serve --port 8790                         OpenRouter급 OpenAI 게이트웨이\n"
+                '  mor "오늘 서울 날씨 어때?"                      자동 폴백 질문 (modu/auto)\n'
+                '  mor -M daum/eeumcube:quality "AI 분석"         오픈라우터식 모델 지정 (깊은 조사)\n'
+                '  mor race "빠른 요약"                           가장 빠른 프로바이더 응답 채택\n'
+                '  mor -f app.py "이 코드 리뷰해줘"               로컬 파일 첨부 질문\n'
+                '  mor compare "2026년 코스피 전망"               3사 동시 병렬 비교\n'
+                "  mor setup / mor models / mor doctor            브라우저 자동 로그인 · 모델 목록 · 진단\n"
+                '  mor tts "안녕하세요" -o hi.mp3 --play          NC 바르코 무료 한국어 TTS\n'
+                "  mor serve --port 8790 / mor dashboard          OpenRouter급 게이트웨이 + 웹 대시보드\n"
             ),
         )
-        parser.add_argument("-v", "--version", action="version", version=f"modu-ai-cli {__version__}")
+        parser.add_argument("-v", "--version", action="version", version=f"ModooRouter (mor) {__version__}")
         parser.add_argument("-M", "--model", default=None, help="오픈라우터식 모델 ID (예: modu/auto, skt/adot-all, daum/eeumcube:quality, modu/auto:race)")
         parser.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "toktok"], default="auto", help="프로바이더 선택 (기본: auto)")
         parser.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto", help="이음큐브 조사모드")
