@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://hjun1052.github.io/modu-ai-cli/sitemap.xml
+Sitemap: https://hjun1052.github.io/modoorouter/sitemap.xml

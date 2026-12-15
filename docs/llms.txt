@@ -2,9 +2,9 @@
 
 > Unified zero-dependency Python 3.9+ CLI, local OpenAI-compatible gateway (auto-fallback + free Korean TTS), and MCP server for Korean "모두의 AI" services: SKT A.ll (all.adot.ai), Daum EumCube (eeumcube.daum.net), and Kakao Dr.TalkTalk (ai4all.kakao.com).
 
-- Website (Korean): https://hjun1052.github.io/modu-ai-cli/
-- Website (English): https://hjun1052.github.io/modu-ai-cli/en/
-- GitHub Repository: https://github.com/hjun1052/modu-ai-cli
+- Website (Korean): https://hjun1052.github.io/modoorouter/
+- Website (English): https://hjun1052.github.io/modoorouter/en/
+- GitHub Repository: https://github.com/hjun1052/modoorouter
 - License: MIT
 - Platforms: macOS, Linux, Windows (Python 3.9+, 0 external dependencies)
 
@@ -21,5 +21,5 @@
 
 ## Quick Install
 
-- macOS / Linux: `curl -fsSL https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.sh | bash`
-- Windows (PowerShell): `irm https://raw.githubusercontent.com/hjun1052/modu-ai-cli/main/scripts/install.ps1 | iex`
+- macOS / Linux: `curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash`
+- Windows (PowerShell): `irm https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.ps1 | iex`

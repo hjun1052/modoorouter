@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_URL="https://github.com/hjun1052/modu-ai-cli.git"
+REPO_URL="https://github.com/hjun1052/modoorouter.git"
 INSTALL_DIR="${MODU_INSTALL_DIR:-$HOME/.local/share/modu-ai-cli}"
 BIN_DIR="${MODU_BIN_DIR:-$HOME/.local/bin}"
 
