@@ -156,7 +156,7 @@ class AdotProvider:
             if not cid:
                 raise ModuAPIError(f"에이닷올 대화 생성 실패: {conv}", provider="adot")
 
-        dialog_id = uuid.uuid4().hex
+        dialog_id = str(uuid.uuid4())
         payload = {
             "dialog_id": dialog_id,
             "metadata": {"conversation_id": cid, "agent_id": agent_id},
