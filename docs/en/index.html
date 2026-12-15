@@ -93,11 +93,38 @@
   <!-- Navbar -->
   <header class="nav-wrap">
     <div class="container nav">
-      <a class="brand" href="#top" aria-label="modu-ai-cli Home">
-        <span class="brand-mark">&gt;_</span>
-        <span>modu-ai-cli</span>
-        <span class="brand-sub">v0.2.0</span>
-      </a>
+      <details class="suite-switcher">
+        <summary aria-label="Switch CLI Product">
+          <span class="brand-mark">&gt;_</span>
+          <span>modu-ai-cli</span>
+          <span class="brand-sub">v0.2.0</span>
+          <svg class="suite-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </summary>
+        <div class="suite-menu" role="menu">
+          <div class="suite-menu-head">Korean AI-for-All CLI Suite</div>
+          <a class="suite-item active" href="https://hjun1052.github.io/modu-ai-cli/en/" role="menuitem">
+            <span class="suite-ico modu">&gt;_</span>
+            <span class="suite-info">
+              <strong>modu-ai-cli <span class="suite-cur">Current</span></strong>
+              <span>Unified 3-Provider OpenRouter Gateway &amp; MCP</span>
+            </span>
+          </a>
+          <a class="suite-item" href="https://hjun1052.github.io/adot-all-cli/en/" role="menuitem">
+            <span class="suite-ico"><img class="adot-mini" src="../assets/adot-logo.svg" alt="Adot All" /></span>
+            <span class="suite-info">
+              <strong>adot-all-cli</strong>
+              <span>SKT Adot All · Notes · Call History · 9 MCP Tools</span>
+            </span>
+          </a>
+          <a class="suite-item" href="https://hjun1052.github.io/eeumcube-cli/en/" role="menuitem">
+            <span class="suite-ico"><img src="../assets/eeum-icon.png" alt="EumCube" /></span>
+            <span class="suite-info">
+              <strong>eeumcube-cli</strong>
+              <span>Daum EumCube · 4-Tier Research · Free Korean TTS</span>
+            </span>
+          </a>
+        </div>
+      </details>
       <nav class="nav-links" aria-label="Sections">
         <a href="#providers">Providers</a>
         <a href="#architecture">Architecture</a>
@@ -632,6 +659,12 @@ modu status</code></pre>
   </footer>
 
   <script>
+    document.addEventListener('click', (e) => {
+      document.querySelectorAll('.suite-switcher[open]').forEach(el => {
+        if (!el.contains(e.target)) el.removeAttribute('open');
+      });
+    });
+
     document.querySelectorAll('.term-tab').forEach(btn => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.term;

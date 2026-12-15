@@ -114,11 +114,38 @@
   <!-- Sticky Glass Navbar -->
   <header class="nav-wrap">
     <div class="container nav">
-      <a class="brand" href="#top" aria-label="모두의 AI CLI 홈">
-        <span class="brand-mark">&gt;_</span>
-        <span>모두의 AI CLI</span>
-        <span class="brand-sub">modu v0.2.0</span>
-      </a>
+      <details class="suite-switcher">
+        <summary aria-label="CLI 제품 전환 메뉴">
+          <span class="brand-mark">&gt;_</span>
+          <span>모두의 AI CLI</span>
+          <span class="brand-sub">v0.2.0</span>
+          <svg class="suite-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </summary>
+        <div class="suite-menu" role="menu">
+          <div class="suite-menu-head">한국 모두의 AI CLI 패밀리</div>
+          <a class="suite-item active" href="https://hjun1052.github.io/modu-ai-cli/" role="menuitem">
+            <span class="suite-ico modu">&gt;_</span>
+            <span class="suite-info">
+              <strong>모두의 AI CLI <span class="suite-cur">현재</span></strong>
+              <span>3사 통합 OpenRouter 게이트웨이 · 병렬 비교</span>
+            </span>
+          </a>
+          <a class="suite-item" href="https://hjun1052.github.io/adot-all-cli/" role="menuitem">
+            <span class="suite-ico"><img class="adot-mini" src="assets/adot-logo.svg" alt="에이닷올" /></span>
+            <span class="suite-info">
+              <strong>에이닷올 CLI</strong>
+              <span>SKT 에이닷올 전용 · 노트 · 통화 · 9종 MCP</span>
+            </span>
+          </a>
+          <a class="suite-item" href="https://hjun1052.github.io/eeumcube-cli/" role="menuitem">
+            <span class="suite-ico"><img src="assets/eeum-icon.png" alt="이음큐브" /></span>
+            <span class="suite-info">
+              <strong>이음큐브 CLI</strong>
+              <span>다음 이음큐브 전용 · 4단계 조사 · 무료 TTS</span>
+            </span>
+          </a>
+        </div>
+      </details>
       <nav class="nav-links" aria-label="주요 섹션">
         <a href="#providers">3사 프로바이더</a>
         <a href="#architecture">아키텍처</a>
@@ -753,6 +780,13 @@ modu status</code></pre>
   </footer>
 
   <script>
+    // Close suite dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+      document.querySelectorAll('.suite-switcher[open]').forEach(el => {
+        if (!el.contains(e.target)) el.removeAttribute('open');
+      });
+    });
+
     // Interactive Hero Terminal Tabs
     document.querySelectorAll('.term-tab').forEach(btn => {
       btn.addEventListener('click', () => {
