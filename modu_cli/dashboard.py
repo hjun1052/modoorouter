@@ -156,6 +156,7 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
       color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
       transition: background 0.14s, border-color 0.14s;
     }}
+    .btn svg {{ width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }}
     .btn:hover {{ background: var(--card-hover); border-color: var(--border-strong); }}
     .btn.primary {{ background: #f3f4f6; color: #090a0d; border-color: #f3f4f6; }}
     .btn.primary:hover {{ background: #ffffff; }}
@@ -349,7 +350,7 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
     <div class="tb-search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <input id="global-search" type="text" placeholder="Search models..." />
-      <span class="kbd">⌘K</span>
+      <span class="kbd">Ctrl K</span>
     </div>
 
     <nav class="tb-nav">
@@ -364,7 +365,7 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
   <div class="shell">
     <aside class="sidebar">
       <div class="sb-sec">
-        <h4>Providers <button class="btn sm" id="refresh-btn" type="button" style="height:22px;padding:0 7px;font-size:11px;">↻</button></h4>
+        <h4>Providers <button class="btn sm" id="refresh-btn" type="button" title="Refresh" style="height:22px;padding:0 6px;"><svg viewBox="0 0 24 24" style="width:12px;height:12px;"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button></h4>
         <div class="sb-list" id="sb-providers">
           <label class="sb-chk"><span class="sb-chk-l"><input type="checkbox" value="auto" checked /><span class="p-dot ready"></span>ModooRouter Auto</span></label>
           <label class="sb-chk"><span class="sb-chk-l"><input type="checkbox" value="adot" checked /><span class="p-dot ready" id="dot-adot"></span>SKT 에이닷올</span><span class="p-lat" id="lat-adot">-</span></label>
@@ -400,8 +401,8 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
         <div class="page-head">
           <h1>Models</h1>
           <div class="head-actions">
-            <button class="btn" type="button" onclick="switchView('compare')">⚖ Compare</button>
-            <button class="btn primary" type="button" onclick="switchView('chat')">Open Chat →</button>
+            <button class="btn" type="button" onclick="switchView('compare')"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><rect x="14" y="3" width="7" height="18" rx="1.5"/></svg>Compare</button>
+            <button class="btn primary" type="button" onclick="switchView('chat')">Open Chat<svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
           </div>
         </div>
 
@@ -425,7 +426,7 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
       <!-- 1b. Model Detail View (OpenRouter Model Page) -->
       <section class="view" data-pane="detail">
         <div style="margin-bottom:14px;">
-          <button class="btn sm" type="button" onclick="switchView('models')">← Back to Models</button>
+          <button class="btn sm" type="button" onclick="switchView('models')"><svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Back to Models</button>
         </div>
         <div id="detail-root"></div>
       </section>
@@ -600,11 +601,21 @@ speech.stream_to_file("hello.mp3")`;
       return 'auto';
     }}
 
-    function provBadgeText(pk) {{
-      if (pk === 'adot') return 'A.';
-      if (pk === 'eeum') return 'E';
-      if (pk === 'toktok') return 'K';
-      return 'M';
+    const SVG_ARROW_R = '<svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>';
+    const SVG_CHECK = '<svg viewBox="0 0 24 24" style="width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2.5;vertical-align:-1px;margin-right:3px;"><polyline points="20 6 9 17 4 12"/></svg>';
+
+    function provIconSvg(pk, size) {{
+      const s = size || 18;
+      if (pk === 'adot') {{
+        return `<svg width="${{s}}" height="${{s}}" viewBox="0 0 24 24" fill="none"><path d="M5 17.5c0-2.8 2.8-4.5 6.8-4.5h2.4M10.5 17.5L13.2 6.5c.4-1.3 1.5-1.3 1.9 0l3.2 11" stroke="#60A5FA" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19.5" cy="17.2" r="1.6" fill="#A855F7"/></svg>`;
+      }}
+      if (pk === 'eeum') {{
+        return `<svg width="${{s}}" height="${{s}}" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="eg" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FF4F6D"/><stop offset="55%" stop-color="#F97316"/><stop offset="100%" stop-color="#22D3EE"/></linearGradient></defs><path d="M12 3C7.2 3 4 8.2 4 14.5c0 2.6 1.2 4.5 2.8 4.5 1.1 0 1.8-.8 2.4-1.8.6 1 1.6 1.8 2.8 1.8s2.2-.8 2.8-1.8c.6 1 1.3 1.8 2.4 1.8 1.6 0 2.8-1.9 2.8-4.5C20 8.2 16.8 3 12 3Z" fill="url(#eg)"/><path d="M12 7.5l1.3 3.2 3.2 1.3-3.2 1.3L12 16.5l-1.3-3.2-3.2-1.3 3.2-1.3L12 7.5Z" fill="#0D0F14"/></svg>`;
+      }}
+      if (pk === 'toktok') {{
+        return `<svg width="${{s}}" height="${{s}}" viewBox="0 0 24 24" fill="none"><path d="M12 3.5C6.8 3.5 2.5 6.8 2.5 10.9c0 2.6 1.7 4.9 4.3 6.2l-1.1 3.9 4.5-3c.6.1 1.2.1 1.8.1 5.2 0 9.5-3.3 9.5-7.2S17.2 3.5 12 3.5Z" fill="#FEE500"/><circle cx="8.8" cy="11" r="1.2" fill="#191919"/><circle cx="12" cy="11" r="1.2" fill="#191919"/><circle cx="15.2" cy="11" r="1.2" fill="#191919"/></svg>`;
+      }}
+      return `<svg width="${{s}}" height="${{s}}" viewBox="16 20 96 86" fill="none"><path d="M30 92V46c0-9 10-13 17-7l17 16" stroke="#60A5FA" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M98 92V46c0-9-10-13-17-7L64 55" stroke="#FACC15" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M64 55v39" stroke="#FB7185" stroke-width="13" stroke-linecap="round"/></svg>`;
     }}
 
     function renderModels() {{
@@ -638,12 +649,12 @@ speech.stream_to_file("hello.mp3")`;
         const ctx = m.context_length ? `${{Math.round(m.context_length/1024)}}K context` : 'Audio MP3';
         const isTts = (m.capabilities || []).includes('tts') && !(m.capabilities || []).includes('chat');
         const actBtn = isTts
-          ? `<button class="btn sm" type="button" onclick="event.stopPropagation();switchView('tts')">Open TTS →</button>`
-          : `<button class="btn sm" type="button" onclick="event.stopPropagation();launchChat('${{m.id}}')">Chat →</button>`;
+          ? `<button class="btn sm" type="button" onclick="event.stopPropagation();switchView('tts')">Open TTS${{SVG_ARROW_R}}</button>`
+          : `<button class="btn sm" type="button" onclick="event.stopPropagation();launchChat('${{m.id}}')">Chat${{SVG_ARROW_R}}</button>`;
         return `<div class="m-card" onclick="openModelDetail('${{m.id}}')">
           <div class="m-top">
             <div class="m-title-wrap">
-              <span class="m-ico ${{pk}}">${{provBadgeText(pk)}}</span>
+              <span class="m-ico ${{pk}}">${{provIconSvg(pk, 16)}}</span>
               <span class="m-title">${{m.name}}</span>
               <span class="m-id" title="Click to copy model ID" onclick="event.stopPropagation();copyText('${{m.id}}', this)">${{m.id}}</span>
             </div>
@@ -687,14 +698,14 @@ speech.stream_to_file("hello.mp3")`;
         : `mor -M ${{m.id}} "안녕하세요!"`;
 
       const primaryCta = isTts
-        ? `<button class="btn primary" type="button" onclick="switchView('tts')">Open TTS Studio →</button>`
-        : `<button class="btn primary" type="button" onclick="launchChat('${{m.id}}')">Chat with this model →</button>`;
+        ? `<button class="btn primary" type="button" onclick="switchView('tts')">Open TTS Studio${{SVG_ARROW_R}}</button>`
+        : `<button class="btn primary" type="button" onclick="launchChat('${{m.id}}')">Chat with this model${{SVG_ARROW_R}}</button>`;
 
       const root = document.getElementById('detail-root');
       root.innerHTML = `
         <div class="page-head" style="margin-bottom:14px;">
           <div class="m-title-wrap">
-            <span class="m-ico ${{pk}}" style="width:32px;height:32px;font-size:13px;">${{provBadgeText(pk)}}</span>
+            <span class="m-ico ${{pk}}" style="width:34px;height:34px;">${{provIconSvg(pk, 22)}}</span>
             <div>
               <h1 style="margin:0;font-size:21px;">${{m.name}}</h1>
               <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
@@ -757,9 +768,9 @@ speech.stream_to_file("hello.mp3")`;
     function copyText(txt, el) {{
       navigator.clipboard.writeText(txt).then(() => {{
         if (!el) return;
-        const orig = el.textContent;
-        el.textContent = 'Copied ✓';
-        setTimeout(() => {{ el.textContent = orig; }}, 1200);
+        const orig = el.innerHTML;
+        el.innerHTML = SVG_CHECK + 'Copied';
+        setTimeout(() => {{ el.innerHTML = orig; }}, 1200);
       }});
     }}
 
