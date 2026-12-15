@@ -28,8 +28,49 @@ echo "✓ ModooRouter (모두라우터) 설치 완료: $BIN_DIR/mor (별칭: mod
 echo ""
 echo "안내: 비공식 오픈소스 커뮤니티 프로젝트이며 SKT·다음·카카오와 공식 제휴 관계가 아닙니다."
 echo "      각 서비스 이용약관 범위 내에서 개인 개발·연구 목적으로 사용해 주세요."
+
+case ":$PATH:" in
+  *":$BIN_DIR:"*) ;;
+  *)
+    echo ""
+    echo "참고: PATH에 $BIN_DIR 이 없습니다. 셸 설정(~/.zshrc 등)에 아래 줄을 추가하세요:"
+    echo "  export PATH=\"$BIN_DIR:\$PATH\""
+    ;;
+esac
+
+# Interactive onboarding when a real TTY is available (skipped automatically in CI or MODU_NONINTERACTIVE=1)
+if [ -z "${CI:-}" ] && [ -z "${MODU_NONINTERACTIVE:-}" ] && [ -r /dev/tty ] && [ -w /dev/tty ]; then
+  echo ""
+  printf "[1/3] 지금 브라우저 자동 로그인(mor setup)을 진행할까요? (Chrome/Arc/Brave/Edge/Firefox) [Y/n]: " >/dev/tty
+  read -r ans_setup </dev/tty || ans_setup="n"
+  case "${ans_setup:-y}" in
+    [Yy]*)
+      "$BIN_DIR/mor" setup </dev/tty || true
+      ;;
+  esac
+
+  echo ""
+  printf "[2/3] 로컬 API 게이트웨이 + 웹 대시보드(:8790)를 상시 백그라운드 서비스로 등록할까요? [Y/n]: " >/dev/tty
+  read -r ans_svc </dev/tty || ans_svc="n"
+  case "${ans_svc:-y}" in
+    [Yy]*)
+      "$BIN_DIR/mor" service install || true
+      echo "      웹 대시보드: http://127.0.0.1:8790/"
+      ;;
+  esac
+
+  echo ""
+  printf "[3/3] Claude Desktop · Cursor · Claude Code · Antigravity에 MCP 서버를 자동 등록할까요? [y/N]: " >/dev/tty
+  read -r ans_mcp </dev/tty || ans_mcp="n"
+  case "${ans_mcp:-n}" in
+    [Yy]*)
+      "$BIN_DIR/mor" mcp install || true
+      ;;
+  esac
+fi
+
 echo ""
-echo "다음 단계:"
-echo "  mor setup               # 브라우저 자동 로그인·쿠키 연동 마법사 (Chrome/Arc/Brave/Edge/Firefox)"
+echo "바로 시작하기:"
 echo "  mor \"안녕!\"             # 무로그인 즉시 질문"
-echo "  mor serve --port 8790   # OpenAI API + 웹 대시보드 (http://127.0.0.1:8790/)"
+echo "  mor dashboard           # OpenRouter 스타일 웹 대시보드 (http://127.0.0.1:8790/)"
+echo "  mor race \"질문\"         # 가용 AI 병렬 호출 후 최속 응답"
