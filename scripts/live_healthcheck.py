@@ -121,6 +121,10 @@ def main() -> int:
                     body = resp.read().decode("utf-8", errors="replace")
                 if "data: [DONE]" not in body or '"content":' not in body:
                     raise RuntimeError(f"unexpected SSE body: {body[:120]}")
+                # The gateway streams provider errors as normal content with HTTP 200, so check the recorded status.
+                last = srv.get_activity(limit=1)[0]
+                if last["status"] != 200:
+                    raise RuntimeError(last["error"] or f"gateway status {last['status']}")
                 return f"sse_bytes={len(body)}"
 
             results.append(run_check("로컬 게이트웨이 SSE (mor/auto)", check_gateway_sse))

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
+import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -379,6 +383,38 @@ class TestUnifiedGatewayAndMCP(unittest.TestCase):
         self.assertGreaterEqual(len(act), 4)
         self.assertTrue(any(it.get("tool_calls", 0) == 1 for it in act))
         self.assertTrue(any(it.get("session_reused") is True for it in act))
+
+
+class TestLiveHealthcheck(unittest.TestCase):
+    def _run(self, **gateway_chat: object) -> tuple:
+        """Run the healthcheck offline: direct provider checks pass, the gateway uses `gateway_chat`."""
+        path = Path(__file__).resolve().parent.parent / "scripts" / "live_healthcheck.py"
+        spec = importlib.util.spec_from_file_location("live_healthcheck", path)
+        hc = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+        spec.loader.exec_module(hc)  # type: ignore[union-attr]
+        direct = mock.Mock()
+        direct.adot.chat.return_value = direct.eeum.chat.return_value = ChatResponse(provider="adot", text="1")
+        direct.eeum.text_to_speech_bytes.return_value = b"0" * 2000
+        direct.eeum.get_trends.return_value = {"keywords": ["a"]}
+        env = {k: v for k, v in os.environ.items() if k not in ("MODU_TALKTALK_COOKIE", "GITHUB_STEP_SUMMARY", "MODU_API_KEY")}
+        out = io.StringIO()
+        with mock.patch.object(hc, "ProviderRouter", return_value=direct), mock.patch.object(
+            ProviderRouter, "chat", **gateway_chat
+        ), mock.patch.object(hc.time, "sleep"), mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out):
+            return hc.main(), out.getvalue()
+
+    def test_gateway_answer_passes(self) -> None:
+        def answer(*_a: object, on_delta=None, **_k: object) -> ChatResponse:
+            on_delta("1")
+            return ChatResponse(provider="adot", text="1")
+
+        code, report = self._run(side_effect=answer)
+        self.assertEqual(code, 0, report)
+
+    def test_gateway_error_stream_fails(self) -> None:
+        code, report = self._run(side_effect=RuntimeError("all providers down"))
+        self.assertEqual(code, 1, report)
+        self.assertIn("all providers down", report)
 
 
 class TestDashboard(unittest.TestCase):
