@@ -13,6 +13,9 @@ from . import __version__
 from .providers import MODEL_CATALOG, ModuAPIError, ProviderRouter
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
+AUDIO_EXTS = frozenset({".aac", ".flac", ".m4a", ".mp3", ".mp4", ".mpeg", ".mpga", ".oga", ".ogg", ".opus", ".wav", ".webm"})
+IMAGE_EXTS = frozenset({".gif", ".jpeg", ".jpg", ".png", ".webp"})
+MAX_AUDIO_BYTES = 60 * 1024 * 1024
 
 MCP_TOOLS: List[Dict[str, Any]] = [
     {
@@ -68,7 +71,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "text": {"type": "string", "description": "Korean text"},
-                "output_path": {"type": "string", "description": "Destination .mp3 path"},
+                "output_path": {"type": "string", "description": "New .mp3 file path (existing files are not overwritten)"},
                 "voice": {"type": "string", "enum": ["mina", "marceline", "leila", "lucas", "mathias"]},
                 "speed": {"type": "number"},
             },
@@ -82,7 +85,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "prompt": {"type": "string", "description": "생성할 이미지 설명"},
-                "output_path": {"type": "string", "description": "저장할 PNG 파일 경로"},
+                "output_path": {"type": "string", "description": "저장할 새 이미지 파일의 경로입니다(.png, .jpg, .jpeg, .webp, .gif). 이미 있는 파일은 덮어쓰지 않습니다."},
                 "size": {"type": "string", "default": "1024x1024"},
             },
             "required": ["prompt", "output_path"],
@@ -94,7 +97,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "audio_path": {"type": "string", "description": "전사할 로컬 오디오 파일 경로"},
+                "audio_path": {"type": "string", "description": "전사할 로컬 오디오 파일의 경로입니다. mp3, m4a, wav 같은 오디오 확장자를 가진 60MB 이하의 파일만 받습니다."},
             },
             "required": ["audio_path"],
         },
@@ -134,6 +137,22 @@ def _ok(req_id: Any, result: Any) -> Dict[str, Any]:
 
 def _err(req_id: Any, code: int, message: str) -> Dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+
+
+def _new_output_path(raw: str, exts: frozenset) -> Path:
+    """Tools only create new files with an expected extension; they never replace an existing file."""
+    dest = Path(raw).expanduser()
+    if dest.suffix.lower() not in exts:
+        raise ValueError(f"'output_path' must end with one of: {', '.join(sorted(exts))}.")
+    if os.path.lexists(dest):
+        raise ValueError(f"'output_path' already exists: {dest}")
+    return dest
+
+
+def _write_new_file(dest: Path, data: bytes) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with open(dest, "xb") as fh:
+        fh.write(data)
 
 
 class ModuMCPServer:
@@ -229,15 +248,14 @@ class ModuMCPServer:
             out_path = str(args.get("output_path") or "").strip()
             if not text or not out_path:
                 raise ValueError("'text' and 'output_path' are required.")
+            dest = _new_output_path(out_path, frozenset({".mp3"}))
             voice = str(args.get("voice") or "mina")
             speed = float(args.get("speed") or 1.0)
             if voice.lower() in ("nana_ai", "nana", "kakao", "talktalk"):
                 mp3 = self.router.talktalk.text_to_speech_bytes(text, voice=voice, speed=speed)
             else:
                 mp3 = self.router.eeum.text_to_speech_bytes(text, voice=voice, speed=speed)
-            dest = Path(out_path).expanduser()
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(mp3)
+            _write_new_file(dest, mp3)
             return json.dumps({"saved_path": str(dest), "bytes": len(mp3), "voice": voice}, ensure_ascii=False, indent=2)
         if name == "modu_generate_image":
             import base64
@@ -246,19 +264,23 @@ class ModuMCPServer:
             out_path = str(args.get("output_path") or "").strip()
             if not prompt or not out_path:
                 raise ValueError("'prompt' and 'output_path' are required.")
+            dest = _new_output_path(out_path, IMAGE_EXTS)
             res = self.router.generate_image(prompt, size=str(args.get("size") or "1024x1024"))
             img = (res.get("images") or [None])[0]
             if not img:
                 raise ValueError("No image returned.")
-            dest = Path(out_path).expanduser()
-            dest.parent.mkdir(parents=True, exist_ok=True)
             raw = base64.b64decode(img["b64_json"])
-            dest.write_bytes(raw)
+            _write_new_file(dest, raw)
             return json.dumps({"saved_path": str(dest), "bytes": len(raw), "provider": "adot", "text": res.get("text", "")}, ensure_ascii=False, indent=2)
         if name == "modu_transcribe_audio":
-            ap = Path(str(args.get("audio_path") or "")).expanduser()
+            # resolve() so the extension check applies to the real file behind a symlink.
+            ap = Path(str(args.get("audio_path") or "")).expanduser().resolve()
+            if ap.suffix.lower() not in AUDIO_EXTS:
+                raise ValueError(f"'audio_path' must be an audio file ({', '.join(sorted(AUDIO_EXTS))}).")
             if not ap.is_file():
                 raise ValueError(f"Audio file not found: {ap}")
+            if ap.stat().st_size > MAX_AUDIO_BYTES:
+                raise ValueError("Audio file is too large (max 60MB).")
             res = self.router.transcribe_audio(ap.read_bytes(), filename=ap.name)
             return json.dumps(res, ensure_ascii=False, indent=2)
         if name == "modu_manage_schedule":

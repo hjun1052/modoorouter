@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import http.client
 import ipaddress
 import json
 import mimetypes
@@ -41,6 +42,12 @@ MAX_BODY_BYTES = 16 * 1024 * 1024
 MAX_SESSIONS = 500
 _AMBIGUOUS: Tuple[str, str] = ("", "")  # prefix-session marker: never continue this history natively
 MAX_ACTIVITY = 100
+MAX_VISION_FETCH_BYTES = 20 * 1024 * 1024
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+_PROXY_HEADERS = ("Forwarded", "X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP", "Tailscale-User-Login")
+# NAT64, 6to4 and deprecated site-local IPv6 ranges can reach private networks even when is_global says otherwise.
+_NON_PUBLIC_V6 = tuple(ipaddress.ip_network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "fec0::/10"))
+_IMAGE_MIME_RE = re.compile(r"image/[a-z0-9][a-z0-9.+-]*")
 _TOOL_CALL_TAG_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
 
 # Keep legacy model IDs listed alongside OpenRouter-style canonical IDs for full client compatibility
@@ -226,22 +233,79 @@ def _messages_prefix_key(messages: Sequence[Dict[str, Any]], scope: str = "auto"
     return hashlib.sha256(raw).hexdigest()[:32]
 
 
+def _public_ips(host: str, port: int) -> List[str]:
+    """Resolve host and return its addresses, or [] unless every resolved address is public."""
+    try:
+        ips = [ipaddress.ip_address(sockaddr[0]) for *_, sockaddr in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+    except (OSError, ValueError):
+        return []
+    if any(not ip.is_global or (ip.version == 6 and any(ip in n for n in _NON_PUBLIC_V6)) for ip in ips):
+        return []
+    return list(dict.fromkeys(str(ip) for ip in ips))
+
+
 def _is_safe_public_url(url: str) -> bool:
     """Block SSRF against loopback, private, link-local, and metadata IP ranges."""
     try:
         parsed = urllib.parse.urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             return False
-        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
-        if not infos:
-            return False
-        for _, _, _, _, sockaddr in infos:
-            ip = ipaddress.ip_address(sockaddr[0])
-            if not ip.is_global:
-                return False
-        return True
+        return bool(_public_ips(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)))
     except Exception:
         return False
+
+
+def _connect_public(address: Tuple[str, int], *args: Any, **kwargs: Any) -> socket.socket:
+    ips = _public_ips(address[0], address[1])
+    if not ips:
+        raise OSError(f"Refusing to connect to non-public address: {address[0]}")
+    err: Optional[OSError] = None
+    for ip in ips:
+        try:
+            return socket.create_connection((ip, address[1]), *args, **kwargs)
+        except OSError as exc:
+            err = exc
+    raise err  # type: ignore[misc]
+
+
+class _PublicOnlyConnection:
+    """Connect to the addresses that passed the public check, so a second DNS answer cannot change the target."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)  # type: ignore[call-arg]
+        # http.client opens its socket through this attribute (HTTPS wraps the result in TLS for the original host name).
+        self._create_connection = _connect_public
+
+
+class _PublicHTTPConnection(_PublicOnlyConnection, http.client.HTTPConnection):
+    pass
+
+
+class _PublicHTTPSConnection(_PublicOnlyConnection, http.client.HTTPSConnection):
+    pass
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def do_open(self, http_class: Any, req: Any, **kwargs: Any) -> Any:
+        return super().do_open(_PublicHTTPConnection, req, **kwargs)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def do_open(self, http_class: Any, req: Any, **kwargs: Any) -> Any:
+        return super().do_open(_PublicHTTPSConnection, req, **kwargs)
+
+
+class _HttpOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        if urllib.parse.urlsplit(newurl).scheme not in ("http", "https"):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+# Each redirect hop opens a new public-only connection. Proxies are skipped so the check sees the real target.
+_VISION_OPENER = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}), _PublicHTTPHandler, _PublicHTTPSHandler, _HttpOnlyRedirectHandler
+)
 
 
 def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -260,7 +324,9 @@ def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str
                 continue
             if url.startswith("data:") and ";base64," in url:
                 header, b64 = url.split(";base64,", 1)
-                mime = header[5:].strip() or "image/png"
+                mime = header[5:].split(";", 1)[0].strip().lower() or "image/png"
+                if not _IMAGE_MIME_RE.fullmatch(mime):
+                    continue
                 ext = mimetypes.guess_extension(mime) or ".png"
                 try:
                     out.append({"filename": f"vision_{idx}_{p_idx}{ext}", "mime_type": mime, "data": base64.b64decode(b64)})
@@ -269,9 +335,13 @@ def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str
             elif url.startswith(("http://", "https://")) and _is_safe_public_url(url):
                 try:
                     req = urllib.request.Request(url, headers={"User-Agent": "ModooRouter/0.5"})
-                    with urllib.request.urlopen(req, timeout=10) as resp:
-                        raw = resp.read(20 * 1024 * 1024)
-                        mime = str(resp.headers.get("Content-Type") or "image/png").split(";")[0].strip()
+                    with _VISION_OPENER.open(req, timeout=10) as resp:
+                        mime = str(resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                        if not _IMAGE_MIME_RE.fullmatch(mime):
+                            continue
+                        raw = resp.read(MAX_VISION_FETCH_BYTES + 1)
+                    if len(raw) > MAX_VISION_FETCH_BYTES:
+                        continue
                     ext = mimetypes.guess_extension(mime) or ".png"
                     out.append({"filename": f"vision_{idx}_{p_idx}{ext}", "mime_type": mime, "data": raw})
                 except Exception:
@@ -415,6 +485,14 @@ def build_models_payload(router: ProviderRouter) -> List[Dict[str, Any]]:
     return data
 
 
+def _host_name(host_header: str) -> str:
+    """Hostname part of a Host header value, lowercased and without port or IPv6 brackets."""
+    h = host_header.strip().lower()
+    if h.startswith("["):
+        return h[1:].split("]", 1)[0]
+    return h.split(":", 1)[0]
+
+
 class ModuGatewayServer(ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -425,9 +503,13 @@ class ModuGatewayServer(ThreadingHTTPServer):
         config_dir: Optional[Path] = None,
         api_key: Optional[str] = None,
         router_factory: Optional[Any] = None,
+        allowed_hosts: Sequence[str] = (),
+        allowed_origins: Sequence[str] = (),
     ) -> None:
         super().__init__(server_address, ModuGatewayHandler)
         self.api_key = api_key
+        self.allowed_hosts = frozenset(_host_name(h) for h in allowed_hosts if h.strip())
+        self.allowed_origins = frozenset(o.strip().rstrip("/").lower() for o in allowed_origins if o.strip())
         self._router_factory = router_factory
         self._shared_router: Optional[ProviderRouter] = None if router_factory else ProviderRouter(config_dir=config_dir)
         self._lock = threading.Lock()
@@ -508,8 +590,40 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         print(f"[{time.strftime('%H:%M:%S')}] {self.address_string()} {format % args}", flush=True)
 
+    def _host_ok(self) -> bool:
+        """Without an API key, only local host names (or configured ones) may reach the server."""
+        srv: ModuGatewayServer = self.server  # type: ignore[assignment]
+        host = self.headers.get("Host")
+        if srv.api_key or not host:
+            return True
+        name = _host_name(host)
+        # host.docker.internal is how local containers (e.g. Open WebUI on Docker Desktop) reach this machine.
+        return name in LOCAL_HOSTS or name == "host.docker.internal" or name in srv.allowed_hosts
+
+    def _origin_ok(self) -> bool:
+        """Browser requests must come from this server's own origin or a configured origin."""
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return True
+        srv: ModuGatewayServer = self.server  # type: ignore[assignment]
+        o = origin.strip().lower()
+        host = (self.headers.get("Host") or "").strip().lower()
+        return o in srv.allowed_origins or (bool(host) and o in (f"http://{host}", f"https://{host}"))
+
+    def _request_allowed(self) -> bool:
+        if not self._host_ok():
+            self._err(403, "Host not allowed. Use an API key or add the host to MODU_ALLOWED_HOSTS.", "invalid_request_error")
+            return False
+        if not self._origin_ok():
+            self._err(403, "Origin not allowed. Add it to MODU_ALLOWED_ORIGINS to call this API from that page.", "invalid_request_error")
+            return False
+        return True
+
     def _cors(self) -> None:
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin")
+        if origin and self._origin_ok():
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, HEAD, OPTIONS")
         self.send_header(
             "Access-Control-Allow-Headers",
@@ -527,6 +641,9 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             self._cors()
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
+            if status >= 400:
+                # The request body may be unread; closing stops it from being parsed as the next request.
+                self.send_header("Connection", "close")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -555,6 +672,10 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         if ln < 0 or ln > MAX_BODY_BYTES:
             self._err(413, "Body too large.", "invalid_request_error")
             return None
+        # Browsers can send text/plain or form bodies cross-site without a preflight; JSON cannot.
+        if ln and (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "application/json":
+            self._err(415, "Content-Type must be application/json.", "invalid_request_error")
+            return None
         try:
             obj = json.loads((self.rfile.read(ln) if ln else b"{}").decode("utf-8"))
         except Exception as exc:
@@ -566,12 +687,16 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         return obj
 
     def do_OPTIONS(self) -> None:
+        if not self._request_allowed():
+            return
         self.send_response(204)
         self._cors()
         self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_HEAD(self) -> None:
+        if not self._request_allowed():
+            return
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         self.send_response(200 if path in ("/", "/health", "/v1/health", "/v1/models") else 404)
         self._cors()
@@ -580,7 +705,13 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
 
     def _is_loopback_client(self) -> bool:
         ip = (self.client_address[0] or "").strip()
-        return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+        if ip not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            return False
+        # A local reverse proxy or tunnel relays requests from other machines.
+        if any(self.headers.get(h) for h in _PROXY_HEADERS):
+            return False
+        host = self.headers.get("Host")
+        return not host or _host_name(host) in LOCAL_HOSTS
 
     def _send_html(self, status: int, html: str) -> None:
         raw = html.encode("utf-8")
@@ -595,6 +726,8 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             pass
 
     def do_GET(self) -> None:
+        if not self._request_allowed():
+            return
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         srv: ModuGatewayServer = self.server  # type: ignore[assignment]
         if path == "/dashboard" or (path == "/" and "application/json" not in (self.headers.get("Accept") or "").lower()):
@@ -909,7 +1042,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         )
 
     def do_PUT(self) -> None:
-        if not self._auth_ok():
+        if not self._request_allowed() or not self._auth_ok():
             return
         if not self._is_loopback_client():
             self._err(403, "Localhost only.", "invalid_request_error")
@@ -938,7 +1071,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         self._err(404, f"Unknown endpoint: {path}", "invalid_request_error")
 
     def do_DELETE(self) -> None:
-        if not self._auth_ok():
+        if not self._request_allowed() or not self._auth_ok():
             return
         if not self._is_loopback_client():
             self._err(403, "Localhost only.", "invalid_request_error")
@@ -965,7 +1098,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         self._err(404, f"Unknown endpoint: {path}", "invalid_request_error")
 
     def do_POST(self) -> None:
-        if not self._auth_ok():
+        if not self._request_allowed() or not self._auth_ok():
             return
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         srv: ModuGatewayServer = self.server  # type: ignore[assignment]
@@ -1731,7 +1864,12 @@ def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, api_key: Opti
     if host not in ("127.0.0.1", "localhost", "::1") and not key:
         key = f"sk-modu-{secrets.token_urlsafe(24)}"
         auto_gen = True
-    srv = ModuGatewayServer((host, port), api_key=key)
+    srv = ModuGatewayServer(
+        (host, port),
+        api_key=key,
+        allowed_hosts=os.environ.get("MODU_ALLOWED_HOSTS", "").split(","),
+        allowed_origins=os.environ.get("MODU_ALLOWED_ORIGINS", "").split(","),
+    )
     print(f"ModooRouter (모두라우터) v{__version__} 실행 중:", flush=True)
     print(f"  - Dashboard : http://{host}:{port}/", flush=True)
     print(f"  - OpenAI API: http://{host}:{port}/v1", flush=True)

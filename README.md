@@ -238,6 +238,19 @@ mor tts "안녕하세요" -v mina -o hello.mp3 --play
 </details>
 
 <details>
+<summary><b>다른 웹 앱이나 프록시에서 호출하면 403이 나옵니다</b></summary>
+
+모두라우터는 브라우저가 다른 웹페이지를 거쳐 호출하는 것을 막기 위해, 기본적으로 자기 주소(`127.0.0.1`, `localhost`, `::1`, `host.docker.internal`)에서 온 요청만 받습니다. 다른 출처의 웹 앱이나 Host를 바꾸는 프록시를 쓴다면 환경 변수로 허용할 주소를 쉼표로 구분해 추가합니다.
+
+```bash
+MODU_ALLOWED_ORIGINS=http://localhost:3000 MODU_ALLOWED_HOSTS=router.example.com mor serve
+```
+
+JSON 본문을 보내는 요청에는 `Content-Type: application/json` 헤더가 필요합니다. 헤더 없이 `curl -d`로 보내면 HTTP 415가 나옵니다. OpenAI SDK는 이 헤더를 자동으로 붙입니다.
+
+</details>
+
+<details>
 <summary><b>공식 프로젝트인가요?</b></summary>
 
 아닙니다. SK텔레콤, 다음, 카카오와 제휴 관계가 없습니다. 각 서비스가 바뀌면 일부 기능이 동작하지 않을 수 있습니다.
