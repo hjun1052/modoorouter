@@ -135,7 +135,7 @@
             "name": "MCP로 어떤 도구를 쓸 수 있나요?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "modu_chat, modu_compare, modu_models, modu_trend, modu_tts 다섯 가지입니다. mor mcp install을 실행하면 한 번에 등록됩니다."
+              "text": "modu_chat, modu_compare, modu_models, modu_trend, modu_tts, modu_generate_image, modu_transcribe_audio, modu_manage_schedule, modu_manage_memory 아홉 가지입니다. mor mcp install을 실행하면 한 번에 등록됩니다."
             }
           },
           {
@@ -143,7 +143,7 @@
             "name": "Windows에서도 쓸 수 있나요?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "네. macOS, Linux, Windows를 모두 지원합니다. mor service install을 실행하면 컴퓨터를 켤 때 자동으로 시작됩니다."
+              "text": "네. macOS, Linux, Windows를 모두 지원합니다. mor service install을 실행하면 로그인할 때 자동으로 시작됩니다."
             }
           },
           {
@@ -279,7 +279,7 @@ mor mcp install
 # 등록 상태 확인
 mor mcp status
 
-# 컴퓨터를 켤 때 API 서버도 자동 실행
+# 로그인할 때 API 서버도 자동 실행
 mor service install</code></pre></div></div>
       <div class="pane"><div><h3>필요할 때만 로그인합니다</h3><p>톡톡박사를 쓰거나 이음큐브 대화 한도를 풀 때 필요합니다. 로그인 정보는 내 컴퓨터에 저장됩니다.</p></div><div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># 브라우저에서 로그인 정보를 찾아 연결
 mor setup
@@ -300,8 +300,8 @@ mor status</code></pre></div></div>
         <details open><summary>로그인이나 API 키 없이 바로 쓸 수 있나요?</summary><p>네. 에이닷올 대화, 한국어 음성, 다음 실시간 트렌드는 설치 후 바로 쓸 수 있습니다. 이음큐브 대화는 로그인 없이 5회까지 됩니다. 톡톡박사는 카카오 로그인이 필요합니다.</p></details>
         <details><summary>mor/auto는 어떤 순서로 AI를 고르나요?</summary><p>기본 순서는 에이닷올, 이음큐브, 톡톡박사입니다. 로그인하지 않은 톡톡박사는 건너뜁니다. 한도 초과(403), 속도 제한(429), 서버 오류가 발생하면 다음 순서로 넘어갑니다. 막힌 곳은 잠시 제외했다가 다시 시도합니다.</p></details>
         <details><summary>한국어 음성을 OpenAI SDK로 만들 수 있나요?</summary><p>네. mor serve를 실행하고 base_url만 바꾸면 됩니다. 주소는 POST /v1/audio/speech입니다. alloy, nova 같은 OpenAI 목소리 이름을 그대로 써도 한국어 목소리로 연결됩니다.</p></details>
-        <details><summary>MCP로 어떤 도구를 쓸 수 있나요?</summary><p>modu_chat, modu_compare, modu_models, modu_trend, modu_tts 다섯 가지입니다. mor mcp install을 실행하면 한 번에 등록됩니다.</p></details>
-        <details><summary>Windows에서도 쓸 수 있나요?</summary><p>네. macOS, Linux, Windows를 모두 지원합니다. mor service install을 실행하면 컴퓨터를 켤 때 자동으로 시작됩니다.</p></details>
+        <details><summary>MCP로 어떤 도구를 쓸 수 있나요?</summary><p>modu_chat, modu_compare, modu_models, modu_trend, modu_tts, modu_generate_image, modu_transcribe_audio, modu_manage_schedule, modu_manage_memory 아홉 가지입니다. mor mcp install을 실행하면 한 번에 등록됩니다.</p></details>
+        <details><summary>Windows에서도 쓸 수 있나요?</summary><p>네. macOS, Linux, Windows를 모두 지원합니다. mor service install을 실행하면 로그인할 때 자동으로 시작됩니다.</p></details>
         <details><summary>공식 프로젝트인가요?</summary><p>아닙니다. 개인이 만든 비공식 오픈소스이며 SK텔레콤, 다음, 카카오와 제휴 관계가 없습니다. 각 서비스의 이용약관을 지키는 범위에서 사용해 주시기 바랍니다.</p></details>
       </div>
     </section>
