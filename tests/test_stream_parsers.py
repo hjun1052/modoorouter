@@ -208,6 +208,34 @@ class TestEeumStreamParser(_ProviderCase):
         self.assertEqual(res.text, "수정된 문장\n\n후속 문단")
         self.assertTrue(res.error)
 
+    # EA-05
+    def test_midstream_timeout_raises_without_second_post(self) -> None:
+        handlers = [
+            sse([THREAD, snap(ROOT, text("p1", "첫 시도 부분"))], end="stall", stall=self.release),
+            sse([THREAD, snap(ROOT, text("p1", "두번째 답")), item_done("두번째 답")]),
+        ]
+        with mock.patch("modu_cli.providers.eeum.time.sleep"), self.assertRaises(ModuAPIError) as ctx:
+            self.chat(handlers, timeout=1)
+        self.assertEqual(ctx.exception.status, 502)
+        self.assertEqual(self.up.posts(EEUM_STREAM), 1)
+        self.assertEqual(self.streamed, "첫 시도 부분")
+
+    def test_cut_chunk_raises_modu_error_without_second_post(self) -> None:
+        handlers = [
+            sse([THREAD, snap(ROOT, text("p1", "부분 답변"))], end="incomplete"),
+            sse([THREAD, snap(ROOT, text("p1", "두번째 답")), item_done("두번째 답")]),
+        ]
+        with mock.patch("modu_cli.providers.eeum.time.sleep"), self.assertRaises(ModuAPIError) as ctx:
+            self.chat(handlers)
+        self.assertEqual(ctx.exception.status, 502)
+        self.assertEqual(self.up.posts(EEUM_STREAM), 1)
+
+    def test_connection_drop_before_response_still_retries(self) -> None:
+        with mock.patch("modu_cli.providers.eeum.time.sleep"):
+            res = self.chat([drop, sse([THREAD, snap(ROOT, text("p1", "재시도 답")), item_done("재시도 답")])])
+        self.assertEqual(res.text, "재시도 답")
+        self.assertEqual(self.up.posts(EEUM_STREAM), 2)
+
 TOOLS = [{
     "type": "function",
     "function": {

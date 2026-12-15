@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import http.cookiejar
 import json
 import os
@@ -376,6 +377,7 @@ class EeumProvider:
 
         for attempt in range(3):
             req = urllib.request.Request(url, data=body, headers=self._headers("text/event-stream", True), method="POST")
+            got_data = False
             try:
                 with self._opener.open(req, timeout=self.timeout) as resp:
                     cur_ev = ""
@@ -436,6 +438,7 @@ class EeumProvider:
                                     final_text = format_citations(raw_txt, aurora_state.source_map, citation_style)
 
                     for raw in resp:
+                        got_data = True
                         line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
                         if not line:
                             if data_lines:
@@ -478,7 +481,15 @@ class EeumProvider:
                         exc.close()
                     except Exception:
                         pass
-            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
+                if got_data:
+                    # the POST was already accepted: a retry would spend another anonymous turn and mix two answers
+                    raise ModuAPIError(
+                        f"이음큐브 답변을 받는 도중에 연결이 끊겼습니다({exc}). "
+                        "익명 사용 한도를 한 번 더 쓰지 않도록 같은 질문을 다시 보내지 않았습니다.",
+                        provider="eeum",
+                        status=502,
+                    ) from exc
                 if attempt < 2:
                     time.sleep(1.5)
                     continue
