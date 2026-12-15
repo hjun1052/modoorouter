@@ -74,12 +74,9 @@ PROVIDER_LABELS = {
 }
 
 _BANNER_LINES = (
-    " ███╗   ███╗ ██████╗ ██████╗ ██╗   ██╗",
-    " ████╗ ████║██╔═══██╗██╔══██╗██║   ██║",
-    " ██╔████╔██║██║   ██║██║  ██║██║   ██║",
-    " ██║╚██╔╝██║██║   ██║██║  ██║██║   ██║",
-    " ██║ ╚═╝ ██║╚██████╔╝██████╔╝╚██████╔╝",
-    " ╚═╝     ╚═╝ ╚═════╝ ╚═════╝  ╚═════╝ ",
+    "  █▄ ▄█  ▄▀▀▄  █▀▀▄",
+    "  █ ▀ █  █  █  █▄▄▀",
+    "  ▀   ▀   ▀▀   ▀  ▀",
 )
 
 
@@ -91,13 +88,19 @@ def _c(text: str, code: str, stream: Any = None) -> str:
 
 
 def _render_banner(use_color: bool = True) -> List[str]:
+    meta = (
+        _c(f"   ModooRouter v{__version__}", "1", sys.stdout)
+        + _c("  (모두라우터)", "2", sys.stdout),
+        _c("   에이닷올 · 이음큐브 · 톡톡박사 통합 AI 라우터", "2", sys.stdout),
+        _c("   /model · /models · /race · /compare · /tts · /help", "2", sys.stdout),
+    )
     if not use_color:
-        return list(_BANNER_LINES)
-    # 3-brand gradient: Adot Blue -> Kakao Warm Gold -> Eeum Mint/Violet
-    stops = [(23, 85, 245), (145, 76, 246), (255, 68, 102), (44, 195, 206)]
+        return [f"{ln}{m}" for ln, m in zip(_BANNER_LINES, meta)]
+    # ModooRouter brand gradient: Sky -> Indigo -> Violet -> Rose -> Gold
+    stops = [(56, 189, 248), (99, 102, 241), (168, 85, 247), (251, 113, 133), (250, 204, 21)]
     width = max(len(r) for r in _BANNER_LINES)
     out: List[str] = []
-    for line in _BANNER_LINES:
+    for line, suffix in zip(_BANNER_LINES, meta):
         parts: List[str] = []
         for x, ch in enumerate(line):
             if ch == " ":
@@ -111,7 +114,7 @@ def _render_banner(use_color: bool = True) -> List[str]:
                 g = int(c0[1] + (c1[1] - c0[1]) * f)
                 b = int(c0[2] + (c1[2] - c0[2]) * f)
                 parts.append(f"\033[38;2;{r};{g};{b}m{ch}\033[0m")
-        out.append("".join(parts))
+        out.append("".join(parts) + suffix)
     return out
 
 
@@ -266,8 +269,6 @@ def _run_repl(router: ProviderRouter, provider: str = "auto", mode: str = "auto"
     print()
     for ln in _render_banner(use_color=use_color):
         print(ln)
-    print(_c(f"  모두의 AI 통합 CLI v{__version__}  (OpenRouter-grade · 에이닷올 · 이음큐브 · 톡톡박사)", "1;36", sys.stdout))
-    print(_c("  /model 모델 · /models 목록 · /race 최속응답 · /compare 비교 · /trend · /tts · /help", "2", sys.stdout))
     print()
 
     cur_prov = provider
@@ -289,7 +290,7 @@ def _run_repl(router: ProviderRouter, provider: str = "auto", mode: str = "auto"
         if line in ("/exit", "/quit", "/q"):
             return 0
         if line == "/help":
-            print("  /model [id]                 오픈라우터식 모델 전환 (예: skt/adot-all, daum/eeumcube:quality, modu/auto:race)")
+            print("  /model [id]                 오픈라우터식 모델 전환 (예: mor/auto, mor/auto:council, skt/adot-all, daum/eeumcube:quality)")
             print("  /models                     사용 가능한 모델 목록 및 상태 확인")
             print("  /p [auto|adot|eeum|talktalk] 프로바이더 전환 (인자 없으면 메뉴)")
             print("  /mode [auto|speed|balanced|quality]  이음큐브 조사모드 전환")
@@ -1210,7 +1211,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog=(
                 "사용 예시:\n"
-                '  mor "오늘 서울 날씨 어때?"                      자동 폴백 질문 (modu/auto)\n'
+                '  mor "오늘 서울 날씨 어때?"                      자동 폴백 질문 (mor/auto)\n'
                 '  mor -M daum/eeumcube:quality "AI 분석"         오픈라우터식 모델 지정 (깊은 조사)\n'
                 '  mor race "빠른 요약"                           가장 빠른 프로바이더 응답 채택\n'
                 '  mor -f app.py "이 코드 리뷰해줘"               로컬 파일 첨부 질문\n'
@@ -1221,7 +1222,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             ),
         )
         parser.add_argument("-v", "--version", action="version", version=f"ModooRouter (mor) {__version__}")
-        parser.add_argument("-M", "--model", default=None, help="오픈라우터식 모델 ID (예: modu/auto, skt/adot-all, daum/eeumcube:quality, modu/auto:race)")
+        parser.add_argument("-M", "--model", default=None, help="오픈라우터식 모델 ID (예: mor/auto, mor/auto:council, skt/adot-all, daum/eeumcube:quality)")
         parser.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "talktalk", "toktok"], default="auto", help="프로바이더 선택 (기본: auto)")
         parser.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto", help="이음큐브 조사모드")
         parser.add_argument("-f", "--file", dest="files", action="append", default=[], help="프롬프트에 첨부할 로컬 파일 (반복 가능)")
