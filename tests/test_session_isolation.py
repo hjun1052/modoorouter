@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import tempfile
 import threading
@@ -9,7 +11,9 @@ import unittest
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from unittest import mock
 
+from modu_cli.cli import _run_repl
 from modu_cli.providers import ChatResponse, ModuAPIError, ProviderRouter
 from modu_cli.server import ModuGatewayServer
 
@@ -133,6 +137,86 @@ class TestPrefixSessionIsolation(_GatewayCase):
         h, _ = self._post({"messages": turn2("BBBB")})
         self.assertEqual(h.get("X-Modu-Session-Reused"), "false")
         self.assertIsNone(self.adot.calls[-1][0])
+
+
+class TestExplicitConversationId(_GatewayCase):
+    FIRST = [{"role": "user", "content": "첫 질문"}]
+
+    def _cool_down_adot(self) -> None:
+        self.router._record_failure("adot", ModuAPIError("busy", provider="adot", status=429))
+        self.assertEqual(self.router._default_order()[0], "eeum")
+
+    def _history(self, question: str) -> List[Dict[str, Any]]:
+        return self.FIRST + [{"role": "assistant", "content": self.adot.text}, {"role": "user", "content": question}]
+
+    def test_router_sends_conversation_id_only_to_the_provider_that_issued_it(self) -> None:
+        cid = self.router.chat("첫 질문").conversation_id
+        self._cool_down_adot()
+        self.router.chat("두번째 질문", conversation_id=cid)
+        self.assertEqual(self.adot.calls[-1], (cid, "두번째 질문"))
+        self.router.chat("세번째 질문", provider="eeum", conversation_id=cid)
+        self.assertNotIn(cid, [c for c, _ in self.eeum.calls])
+
+    def test_repl_conversation_stays_on_its_provider_after_cooldown(self) -> None:
+        lines = iter(["첫 질문", "두번째 질문"])
+
+        def fake_input(_prompt: str = "") -> str:
+            line = next(lines, None)
+            if line is None:
+                raise EOFError
+            if line == "두번째 질문":
+                self._cool_down_adot()
+            return line
+
+        with mock.patch("builtins.input", fake_input), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            _run_repl(self.router)
+        self.assertEqual(self.adot.calls[-1], ("adot-conv-1", "두번째 질문"))
+        self.assertEqual(self.eeum.calls, [])
+
+    def test_explicit_id_stays_on_its_provider(self) -> None:
+        h, _ = self._post({"messages": self.FIRST})
+        cid = h["X-Modu-Conversation-Id"]
+        self._cool_down_adot()
+        h, _ = self._post({"conversation_id": cid, "messages": self._history("두번째 질문")})
+        self.assertEqual(h.get("X-Modu-Provider"), "adot")
+        self.assertEqual(self.adot.calls[-1], (cid, "두번째 질문"))
+        self.assertEqual(self.eeum.calls, [])
+
+    def test_explicit_id_for_another_provider_sends_full_history(self) -> None:
+        h, _ = self._post({"messages": self.FIRST})
+        self._post({"model": "daum/eeumcube", "conversation_id": h["X-Modu-Conversation-Id"], "messages": self._history("두번째 질문")})
+        cid, prompt = self.eeum.calls[-1]
+        self.assertIsNone(cid)
+        self.assertIn("첫 질문", prompt)
+
+    def _assert_last_message_never_sent_alone(self) -> None:
+        # A thread-less call with only the last message means the earlier turns were silently lost
+        self.assertNotIn((None, "두번째 질문"), self.adot.calls + self.eeum.calls)
+
+    def test_failed_explicit_id_retries_with_full_history(self) -> None:
+        for stream in (False, True):
+            with self.subTest(stream=stream):
+                h, _ = self._post({"messages": self.FIRST})
+                self.adot.fail_on_cid = True
+                _, body = self._post({"stream": stream, "conversation_id": h["X-Modu-Conversation-Id"], "messages": self._history("두번째 질문")})
+                self.adot.fail_on_cid = False
+                self.assertIn(self.adot.text, body)
+                self._assert_last_message_never_sent_alone()
+                cid, prompt = self.adot.calls[-1]
+                self.assertIsNone(cid)
+                self.assertIn("첫 질문", prompt)
+
+    def test_reused_session_does_not_fall_back_with_only_the_last_message(self) -> None:
+        # mor/auto:quality carries a fallback order (eeum first), which must not apply to a pinned thread
+        self._post({"model": "mor/auto:quality", "messages": self.FIRST})
+        self.eeum.fail_on_cid = True
+        history = self.FIRST + [{"role": "assistant", "content": self.eeum.text}, {"role": "user", "content": "두번째 질문"}]
+        h, _ = self._post({"model": "mor/auto:quality", "messages": history})
+        self._assert_last_message_never_sent_alone()
+        self.assertEqual(h.get("X-Modu-Provider"), "eeum")
+        cid, prompt = self.eeum.calls[-1]
+        self.assertIsNone(cid)
+        self.assertIn("첫 질문", prompt)
 
 
 if __name__ == "__main__":

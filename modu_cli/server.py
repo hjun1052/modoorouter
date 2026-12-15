@@ -1319,6 +1319,13 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         caller = hashlib.sha256(f"{self.headers.get('Authorization') or ''}\n{user_key}".encode("utf-8")).hexdigest()
         scopes = [f"{p}|{caller}" for p in dict.fromkeys((provider, "auto"))]
 
+        if conv_id and not models_list:
+            owner = router.conversation_owner(conv_id)
+            if owner and provider in ("auto", owner):
+                provider = owner  # continue on the issuing provider; a failure retries with the full prompt below
+            elif owner or provider in ("race", "council"):
+                conv_id = None  # the ID cannot reach its own thread here, so send the full history instead
+
         # Automatic native multi-turn via prefix-hash matching for stateless OpenAI clients
         if not conv_id and len(messages) >= 3 and not models_list and not tools:
             # Look up every scope so all copies of this history are used up together
@@ -1362,11 +1369,12 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     model=req_model if not conv_id else None,
                     models=models_list,
                     fallback_order=order_override,
-                    allow_fallbacks=allow_fallbacks,
+                    # A thread call carries only the last message; let it fail here and retry with the full prompt
+                    allow_fallbacks=allow_fallbacks and not conv_id,
                     attachments=vision_attachments or None,
                 )
             except ModuAPIError as exc:
-                if session_reused and conv_id:
+                if conv_id:
                     # Cached upstream thread expired — transparently retry fresh with full prompt
                     session_reused = False
                     conv_id = None
@@ -1548,13 +1556,13 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     model=req_model if not conv_id else None,
                     models=models_list,
                     fallback_order=order_override,
-                    allow_fallbacks=allow_fallbacks,
+                    allow_fallbacks=allow_fallbacks and not conv_id,
                     on_delta=on_delta,
                     on_status=on_status,
                     attachments=vision_attachments or None,
                 )
             except Exception:
-                if session_reused and conv_id and not stream_chunks:
+                if conv_id and not stream_chunks:
                     session_reused = False
                     conv_id = None
                     provider = orig_provider
