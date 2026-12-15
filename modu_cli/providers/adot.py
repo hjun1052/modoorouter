@@ -9,6 +9,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -146,7 +147,8 @@ class AdotProvider:
         on_status: Optional[Callable[[str], None]] = None,
     ) -> ChatResponse:
         t0 = time.monotonic()
-        self.ensure_session()
+        me = self.ensure_session()
+        is_guest = not bool(me.get("authenticated"))
         cid = conversation_id
         if not cid:
             conv = self._req_json("POST", "/api/v1/conversations", body={"agent_id": agent_id})
@@ -154,21 +156,21 @@ class AdotProvider:
             if not cid:
                 raise ModuAPIError(f"에이닷올 대화 생성 실패: {conv}", provider="adot")
 
-        ev_res = self._req_json(
-            "POST",
-            "/api/v1/events",
-            body={
-                "agent_id": agent_id,
-                "conversation_id": cid,
-                "content": [{"type": "text", "text": prompt}],
-            },
+        dialog_id = uuid.uuid4().hex
+        payload = {
+            "dialog_id": dialog_id,
+            "metadata": {"conversation_id": cid, "agent_id": agent_id},
+            "context": {"client": {"channel": "web"}, "member": {"is_guest": is_guest}},
+            "message": {"role": "user", "content": [{"type": "text", "text": prompt}]},
+        }
+        body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        stream_url = f"{self.base_url}/api/v1/events"
+        req = urllib.request.Request(
+            stream_url,
+            data=body_bytes,
+            headers=self._headers("text/event-stream", json_body=True),
+            method="POST",
         )
-        dialog_id = str((ev_res or {}).get("dialog_id") or "")
-        if not dialog_id:
-            raise ModuAPIError(f"에이닷올 이벤트 생성 실패: {ev_res}", provider="adot")
-
-        stream_url = f"{self.base_url}/api/v1/events/{urllib.parse.quote(dialog_id, safe='')}/stream"
-        req = urllib.request.Request(stream_url, headers=self._headers("text/event-stream"), method="GET")
         chunks: List[str] = []
         sources: List[Dict[str, str]] = []
         seen_urls: set = set()
@@ -187,7 +189,8 @@ class AdotProvider:
                         return
                     if not isinstance(d, dict):
                         return
-                    if ev_name == "message.delta":
+                    etype = ev_name or str(d.get("type") or "")
+                    if etype in ("message.delta", "response.output_text.delta", "content_block_delta"):
                         delta = d.get("delta") or d.get("text") or ""
                         if isinstance(delta, dict):
                             delta = delta.get("text") or ""
@@ -195,19 +198,29 @@ class AdotProvider:
                             chunks.append(delta)
                             if on_delta:
                                 on_delta(delta)
-                    elif ev_name in ("progress", "status") and on_status:
+                    elif etype in ("progress", "status", "tool.progress") and on_status:
                         msg = d.get("message") or d.get("text") or d.get("status")
                         if isinstance(msg, str) and msg.strip():
                             on_status(msg.strip())
-                    elif ev_name == "message.completed":
+                    elif etype in ("message.completed", "message.done", "response.completed"):
                         for item in d.get("sources") or d.get("citations") or []:
                             if isinstance(item, dict) and item.get("url") and item["url"] not in seen_urls:
                                 seen_urls.add(item["url"])
                                 sources.append({"title": str(item.get("title") or item["url"]), "url": str(item["url"])})
-                        if not chunks and isinstance(d.get("text"), str) and d["text"]:
-                            chunks.append(d["text"])
-                            if on_delta:
-                                on_delta(d["text"])
+                        if not chunks:
+                            msg_obj = d.get("message") if isinstance(d.get("message"), dict) else d
+                            if isinstance(msg_obj.get("content"), list):
+                                txt = "".join(
+                                    str(c.get("text") or "")
+                                    for c in msg_obj["content"]
+                                    if isinstance(c, dict) and c.get("type") == "text"
+                                )
+                            else:
+                                txt = str(msg_obj.get("text") or "")
+                            if txt:
+                                chunks.append(txt)
+                                if on_delta:
+                                    on_delta(txt)
 
                 for raw in resp:
                     line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
