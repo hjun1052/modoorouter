@@ -143,5 +143,38 @@ class TestRaceThreads(CliCase):
         self.assertEqual(router.stats()["eeum"]["failures"], 1)
 
 
+class TestRepl(CliCase):
+    """CD-06: one bad command must not end the whole REPL."""
+
+    def run_repl(self, lines):
+        router = ProviderRouter(config_dir=self.cfg_dir)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(builtins, "input", side_effect=list(lines)), contextlib.redirect_stdout(
+            out
+        ), contextlib.redirect_stderr(err):
+            code = cli._run_repl(router)
+        return router, code, out.getvalue(), err.getvalue()
+
+    def test_argparse_error_does_not_end_repl(self) -> None:
+        _, code, out, err = self.run_repl(["/race -x", "/help", "/exit"])
+        self.assertEqual(code, 0)
+        self.assertIn("/compare <질문>", out)  # /help ran after the failed /race
+        self.assertIn("usage", err)
+
+    def test_api_error_does_not_end_repl(self) -> None:
+        with mock.patch.object(ProviderRouter, "race", side_effect=ModuAPIError("전부 실패")):
+            _, code, out, err = self.run_repl(["/race 안녕", "/help", "/exit"])
+        self.assertEqual(code, 0)
+        self.assertIn("전부 실패", err)
+        self.assertIn("/compare <질문>", out)
+
+    def test_unknown_slash_command_is_not_sent_to_ai(self) -> None:
+        mocks = self.fake_all()
+        _, _, out, _ = self.run_repl(["/foo", "/race", "/exit"])
+        self.assertIn("알 수 없는 명령입니다: /foo", out)
+        self.assertIn("/race 명령 뒤에 내용을 입력해 주세요", out)
+        self.assertEqual(sum(m.call_count for m in mocks.values()), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
