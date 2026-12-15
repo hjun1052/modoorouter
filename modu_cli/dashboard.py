@@ -13,7 +13,7 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ModooRouter — 모두라우터 Dashboard v{__version__}</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='128' y2='128' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23131829'/%3E%3Cstop offset='100%25' stop-color='%23090B12'/%3E%3C/linearGradient%3E%3ClinearGradient id='l' x1='26' y1='96' x2='64' y2='34' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%2338BDF8'/%3E%3Cstop offset='100%25' stop-color='%236366F1'/%3E%3C/linearGradient%3E%3ClinearGradient id='m' x1='64' y1='24' x2='64' y2='98' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23C084FC'/%3E%3Cstop offset='100%25' stop-color='%23FB7185'/%3E%3C/linearGradient%3E%3ClinearGradient id='r' x1='102' y1='96' x2='64' y2='34' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23FACC15'/%3E%3Cstop offset='100%25' stop-color='%23FB7185'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4' y='4' width='120' height='120' rx='30' fill='url(%23b)'/%3E%3Cpath d='M30 92V46c0-9 10-13 17-7l17 16' fill='none' stroke='url(%23l)' stroke-width='11' stroke-linecap='round'/%3E%3Cpath d='M98 92V46c0-9-10-13-17-7L64 55' fill='none' stroke='url(%23r)' stroke-width='11' stroke-linecap='round'/%3E%3Cpath d='M64 55v39' fill='none' stroke='url(%23m)' stroke-width='11' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='16 20 96 86'%3E%3Cdefs%3E%3ClinearGradient id='l' x1='30' y1='94' x2='64' y2='34' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%2338BDF8'/%3E%3Cstop offset='100%25' stop-color='%236366F1'/%3E%3C/linearGradient%3E%3ClinearGradient id='m' x1='64' y1='48' x2='64' y2='96' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23A855F7'/%3E%3Cstop offset='100%25' stop-color='%23FB7185'/%3E%3C/linearGradient%3E%3ClinearGradient id='r' x1='98' y1='94' x2='64' y2='34' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23FACC15'/%3E%3Cstop offset='100%25' stop-color='%23FB7185'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M30 92V46c0-9 10-13 17-7l17 16' fill='none' stroke='url(%23l)' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M98 92V46c0-9-10-13-17-7L64 55' fill='none' stroke='url(%23r)' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M64 55v39' fill='none' stroke='url(%23m)' stroke-width='12' stroke-linecap='round'/%3E%3C/svg%3E" />
   <style>
     :root {{
       --bg: #090a0d;
@@ -305,18 +305,15 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
 <body>
   <header class="topbar">
     <div class="tb-left">
-      <svg width="28" height="28" viewBox="0 0 128 128" style="flex-shrink:0;" aria-label="ModooRouter">
+      <svg width="26" height="24" viewBox="16 20 96 86" style="flex-shrink:0;" aria-label="ModooRouter">
         <defs>
-          <linearGradient id="tbBg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#131829"/><stop offset="100%" stop-color="#090B12"/></linearGradient>
-          <linearGradient id="tbRing" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38BDF8" stop-opacity="0.65"/><stop offset="50%" stop-color="#A855F7" stop-opacity="0.65"/><stop offset="100%" stop-color="#FB7185" stop-opacity="0.65"/></linearGradient>
-          <linearGradient id="tbL" x1="26" y1="96" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#6366F1"/></linearGradient>
-          <linearGradient id="tbM" x1="64" y1="24" x2="64" y2="98" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#C084FC"/><stop offset="100%" stop-color="#FB7185"/></linearGradient>
-          <linearGradient id="tbR" x1="102" y1="96" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FACC15"/><stop offset="100%" stop-color="#FB7185"/></linearGradient>
+          <linearGradient id="tbL" x1="30" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#6366F1"/></linearGradient>
+          <linearGradient id="tbM" x1="64" y1="48" x2="64" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#A855F7"/><stop offset="100%" stop-color="#FB7185"/></linearGradient>
+          <linearGradient id="tbR" x1="98" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FACC15"/><stop offset="100%" stop-color="#FB7185"/></linearGradient>
         </defs>
-        <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#tbBg)" stroke="url(#tbRing)" stroke-width="3"/>
-        <path d="M30 92V46c0-9 10-13 17-7l17 16" fill="none" stroke="url(#tbL)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M98 92V46c0-9-10-13-17-7L64 55" fill="none" stroke="url(#tbR)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M64 55v39" fill="none" stroke="url(#tbM)" stroke-width="11" stroke-linecap="round"/>
+        <path d="M30 92V46c0-9 10-13 17-7l17 16" fill="none" stroke="url(#tbL)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M98 92V46c0-9-10-13-17-7L64 55" fill="none" stroke="url(#tbR)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M64 55v39" fill="none" stroke="url(#tbM)" stroke-width="12" stroke-linecap="round"/>
       </svg>
       <div class="crumb">
         <span>ModooRouter</span>
