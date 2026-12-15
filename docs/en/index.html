@@ -90,7 +90,7 @@
             "name": "In what order does mor/auto pick an AI?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Adot All, then EumCube, then Dr.TalkTalk by default. Dr.TalkTalk is skipped until you log in. On an anonymous limit (403), a rate limit (429), or a server error, the request moves to the next AI and the blocked one rests for a while."
+              "text": "Adot All, then EumCube, then Dr.TalkTalk by default. Dr.TalkTalk is skipped until you log in and turn on talktalk_in_auto. On an anonymous limit (403), a rate limit (429), or a server error, the request moves to the next AI and the blocked one rests for a while."
             }
           },
           {
@@ -269,7 +269,7 @@ mor status</code></pre></div></div>
       <h2>Questions</h2>
       <div>
         <details open><summary>Can I use it without a login or an API key?</summary><p>Yes. Adot All chat, EumCube chat (5 anonymous chats), Korean speech, and Daum live trends work right after installing. Dr.TalkTalk needs a Kakao login.</p></details>
-        <details><summary>In what order does mor/auto pick an AI?</summary><p>Adot All, then EumCube, then Dr.TalkTalk by default. Dr.TalkTalk is skipped until you log in. On an anonymous limit (403), a rate limit (429), or a server error, the request moves to the next AI and the blocked one rests for a while.</p></details>
+        <details><summary>In what order does mor/auto pick an AI?</summary><p>Adot All, then EumCube, then Dr.TalkTalk by default. Dr.TalkTalk is skipped until you log in and turn on talktalk_in_auto. On an anonymous limit (403), a rate limit (429), or a server error, the request moves to the next AI and the blocked one rests for a while.</p></details>
         <details><summary>Can I make Korean speech with the OpenAI SDK?</summary><p>Yes. mor serve provides POST /v1/audio/speech. Change base_url in your existing code. OpenAI voice names such as alloy and nova map to Korean voices.</p></details>
         <details><summary>Which MCP tools do I get?</summary><p>mor mcp install registers nine tools: modu_chat, modu_compare, modu_models, modu_trend, modu_tts, modu_generate_image, modu_transcribe_audio, modu_manage_schedule, and modu_manage_memory.</p></details>
         <details><summary>Does it run on Windows?</summary><p>Yes. It runs on macOS, Linux, and Windows with Python 3.9 or later, and mor service install sets up automatic start on all three.</p></details>
