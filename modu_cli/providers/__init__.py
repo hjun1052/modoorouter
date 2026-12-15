@@ -537,8 +537,8 @@ class ProviderRouter:
                 self._cooldown_reason.clear()
 
     def _record_success(self, pname: str, latency_ms: int) -> None:
-        pname = self.canonical_provider(pname)
         with self._health_lock:
+            pname = self.canonical_provider(pname)
             st = self._stats[pname]
             st["requests"] += 1
             st["successes"] += 1
@@ -548,8 +548,8 @@ class ProviderRouter:
             self._cooldown_reason.pop(pname, None)
 
     def _record_failure(self, pname: str, exc: Exception) -> None:
-        pname = self.canonical_provider(pname)
         status = getattr(exc, "status", None)
+        pname = self.canonical_provider(pname)
         cooldown_sec = 0.0
         if status == 403 and ("한도" in str(exc) or "quota" in str(exc).lower()):
             cooldown_sec = 600.0
