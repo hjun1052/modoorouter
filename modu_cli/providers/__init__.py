@@ -381,6 +381,7 @@ DEFAULT_USER_CONFIG: Dict[str, Any] = {
     "fallback_order": ["adot", "eeum", "toktok"],
     "default_voice": "mina",
     "timeout": 90,
+    "api_key": "",
 }
 
 

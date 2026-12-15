@@ -5,6 +5,8 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import secrets
+import shutil
 import threading
 import time
 import urllib.parse
@@ -15,7 +17,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
-from .providers import MODEL_CATALOG, ModuAPIError, ProviderRouter, resolve_model_spec
+from .dashboard import render_dashboard_html
+from .providers import (
+    MODEL_CATALOG,
+    ModuAPIError,
+    ProviderRouter,
+    extract_cookie_from_curl,
+    load_user_config,
+    resolve_model_spec,
+)
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8790
@@ -267,15 +277,34 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def _is_loopback_client(self) -> bool:
+        ip = (self.client_address[0] or "").strip()
+        return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+    def _send_html(self, status: int, html: str) -> None:
+        raw = html.encode("utf-8")
+        try:
+            self.send_response(status)
+            self._cors()
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         srv: ModuGatewayServer = self.server  # type: ignore[assignment]
+        if path == "/dashboard" or (path == "/" and "application/json" not in (self.headers.get("Accept") or "").lower()):
+            self._send_html(200, render_dashboard_html(api_key_required=bool(srv.api_key)))
+            return
         if path in ("/", "/health", "/v1/health"):
             self._send_json(
                 200,
                 {
                     "status": "ok",
-                    "service": "modu-ai-cli",
+                    "service": "modurouter",
                     "version": __version__,
                     "providers": srv.get_router().stats(),
                 },
@@ -536,6 +565,41 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 pass
             return
 
+        if path in ("/v1/auth/import-curl", "/auth/import-curl"):
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            pname = str(body.get("provider") or "").strip().lower()
+            raw_val = str(body.get("raw") or "").strip()
+            if pname not in ("adot", "eeum", "toktok") or not raw_val:
+                self._err(400, "'provider' (adot|eeum|toktok) and 'raw' are required.", "invalid_request_error")
+                return
+            cookie_val = extract_cookie_from_curl(raw_val) or raw_val
+            router.get(pname).set_cookie_header(cookie_val)
+            router.clear_cooldown(pname)
+            self._send_json(200, {"ok": True, "provider": pname})
+            return
+
+        if path in ("/v1/auth/sync", "/auth/sync"):
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            base = (
+                Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming"))
+                if os.name == "nt"
+                else Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+            )
+            synced: List[str] = []
+            for pname, src in (("adot", base / "adot-cli" / "cookies.txt"), ("eeum", base / "eeumcube-cli" / "cookies.txt")):
+                if src.is_file():
+                    dest = router.get(pname).cookie_path
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dest)
+                    router.clear_cooldown(pname)
+                    synced.append(pname)
+            self._send_json(200, {"ok": True, "synced": synced})
+            return
+
         if path in ("/v1/compare", "/compare"):
             self._handle_compare_post(router, body)
             return
@@ -733,16 +797,20 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
 
 
 def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, api_key: Optional[str] = None) -> int:
-    key = api_key if api_key is not None else (os.environ.get("MODU_API_KEY") or None)
+    cfg = load_user_config()
+    key = api_key if api_key is not None else (os.environ.get("MODU_API_KEY") or cfg.get("api_key") or None)
+    auto_gen = False
+    if host not in ("127.0.0.1", "localhost", "::1") and not key:
+        key = f"sk-modu-{secrets.token_urlsafe(24)}"
+        auto_gen = True
     srv = ModuGatewayServer((host, port), api_key=key)
-    print(f"modu-ai-cli OpenRouter-grade 통합 게이트웨이 실행 중: http://{host}:{port}/v1", flush=True)
+    print(f"ModuRouter (모두라우터) v{__version__} 실행 중:", flush=True)
+    print(f"  - Dashboard : http://{host}:{port}/", flush=True)
+    print(f"  - OpenAI API: http://{host}:{port}/v1", flush=True)
+    if auto_gen:
+        print(f"  - Security  : 외부 바인딩 감지 → 임시 API 키 자동 생성됨: {key}", flush=True)
     print("  - Models    : modu/auto, modu/auto:fast, modu/auto:deep, modu/auto:race, skt/adot-all, daum/eeumcube(:quality), kakao/toktok", flush=True)
-    print(f"  - Chat      : POST http://{host}:{port}/v1/chat/completions  (models: [...] 폴백 & provider.order 지원)", flush=True)
-    print(f"  - Responses : POST http://{host}:{port}/v1/responses         (OpenAI Responses API)", flush=True)
-    print(f"  - Compare   : POST http://{host}:{port}/v1/compare           (3사 병렬 비교)", flush=True)
-    print(f"  - TTS       : POST http://{host}:{port}/v1/audio/speech      (NC 바르코 무료 한국어 TTS)", flush=True)
-    print(f"  - Trends    : GET  http://{host}:{port}/v1/trends            (다음 실시간 트렌드)", flush=True)
-    print(f"  - Stats     : GET  http://{host}:{port}/v1/stats             (프로바이더 헬스/쿨다운)", flush=True)
+    print(f"  - TTS       : POST http://{host}:{port}/v1/audio/speech (NC 바르코 무료 한국어 TTS)", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -187,6 +187,19 @@ class TestUnifiedGatewayAndMCP(unittest.TestCase):
         with urllib.request.urlopen(req_st) as r:
             self.assertIn("adot", json.loads(r.read())["providers"])
 
+        # Embedded local web dashboard
+        with urllib.request.urlopen(self._url("/")) as r:
+            self.assertEqual(r.status, 200)
+            self.assertIn("text/html", r.headers.get("Content-Type") or "")
+            self.assertIn("ModuRouter", r.read().decode("utf-8"))
+
+        status_imp, _, d_imp = self._post(
+            "/v1/auth/import-curl",
+            {"provider": "toktok", "raw": "curl 'https://ai4all.kakao.com/' -H 'cookie: _kawlt=abc'"},
+        )
+        self.assertEqual(status_imp, 200)
+        self.assertTrue(d_imp["ok"])
+
     def test_openrouter_models_fallback_stop_responses_and_compare(self) -> None:
         # 1. Stop sequence + headers
         status, hdrs, d = self._post(

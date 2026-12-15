@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -51,6 +52,9 @@ SUBCOMMANDS = {
     "status",
     "doctor",
     "config",
+    "key",
+    "setup",
+    "dashboard",
     "auth",
     "serve",
     "service",
@@ -485,6 +489,103 @@ def _handle_doctor(router: ProviderRouter, rest: List[str]) -> int:
     return 0
 
 
+def _handle_key(router: ProviderRouter, rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="modu key", description="로컬 OpenAI 게이트웨이 API 키 관리 (선택 사항)")
+    sub = p.add_subparsers(dest="key_cmd")
+    sub.add_parser("show")
+    sub.add_parser("create")
+    sub.add_parser("clear")
+    ns = p.parse_args(rest or ["show"])
+    cmd = ns.key_cmd or "show"
+    if cmd == "show":
+        k = str(load_user_config(router.config_dir).get("api_key") or "")
+        if k:
+            print(f"현재 API 키: {k}")
+        else:
+            print("설정된 API 키가 없습니다. (로컬 127.0.0.1 무인증 모드 — 키 발급: `modu key create`)")
+        return 0
+    if cmd == "create":
+        new_key = f"sk-modu-{secrets.token_urlsafe(24)}"
+        save_user_config({"api_key": new_key}, router.config_dir)
+        print(_c(f"✓ 새 API 키 생성 및 저장 완료: {new_key}", "32", sys.stdout))
+        print("  게이트웨이를 재시작하면(`modu service stop && modu service start`) 적용됩니다.")
+        return 0
+    if cmd == "clear":
+        save_user_config({"api_key": ""}, router.config_dir)
+        print("✓ API 키를 제거했습니다. (로컬 127.0.0.1 무인증 모드)")
+        return 0
+    return 0
+
+
+def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
+    print(_c(f"\nModuRouter (모두라우터) v{__version__} 초기 설정 마법사", "1;36", sys.stdout))
+    print(_c("※ 비공식 오픈소스 프로젝트입니다. 각 서비스 이용약관 범위 내 개인 개발·연구 용도로 사용해 주세요.\n", "2", sys.stdout))
+
+    # 1. Sync standalone CLI cookies if present
+    print(_c("[1/3] 기존 단독 CLI(adot-cli / eeumcube-cli) 쿠키 자동 확인", "1;34", sys.stdout))
+    _sync_existing_cli_cookies(router)
+
+    # 2. Optional per-service browser login / Firefox auto-import
+    print(_c("\n[2/3] 서비스별 로그인 쿠키 연동 (에이닷올·이음큐브 TTS는 무로그인도 가능하므로 모두 건너뛰기 가능)", "1;34", sys.stdout))
+    for pname, label in (
+        ("adot", "SKT 에이닷올"),
+        ("eeum", "다음 이음큐브 (익명 5회 한도 해제)"),
+        ("toktok", "카카오 톡톡박사"),
+    ):
+        url, domains, hint = _PROVIDER_LOGIN_INFO[pname]
+        try:
+            ans = input(f"\n  {label}({pname}) 로그인을 설정할까요? [Enter=건너뛰기 / f=Firefox 자동추출 / o=브라우저 열기]: ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        if ans == "f":
+            cval = read_firefox_cookies(domains)
+            if cval:
+                router.get(pname).set_cookie_header(cval)
+                print(_c(f"  ✓ Firefox/Zen에서 {pname} 쿠키 자동 저장 완료!", "32", sys.stdout))
+            else:
+                print(_c(f"  Firefox/Zen에서 {pname} 쿠키를 찾지 못했습니다.", "33", sys.stdout))
+        elif ans == "o":
+            print(f"  브라우저를 엽니다: {url}")
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
+            try:
+                input(f"  로그인 후 개발자도구 Network 탭({hint}) → Copy as cURL 복사 뒤 Enter (취소: Ctrl+C): ")
+                raw = _read_clipboard()
+                cval = extract_cookie_from_curl(raw)
+                if cval:
+                    router.get(pname).set_cookie_header(cval)
+                    print(_c(f"  ✓ {pname} 쿠키 저장 완료!", "32", sys.stdout))
+                else:
+                    print(_c("  클립보드에서 쿠키를 찾지 못했습니다. 나중에 웹 대시보드(http://127.0.0.1:8790/)에서 붙여넣을 수 있습니다.", "33", sys.stdout))
+            except Exception as exc:
+                print(_c(f"  건너뜀: {exc}", "33", sys.stdout))
+
+    # 3. Quick next steps
+    print(_c("\n[3/3] 준비 완료!", "1;32", sys.stdout))
+    print("  • 바로 질문하기     : modu \"안녕하세요!\"")
+    print("  • 게이트웨이+대시보드: modu serve --port 8790  → http://127.0.0.1:8790/")
+    print("  • 상시 백그라운드   : modu service install")
+    print("  • MCP 원클릭 등록   : modu mcp install")
+    return 0
+
+
+def _handle_dashboard(rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="modu dashboard", description="로컬 ModuRouter 웹 대시보드 열기")
+    p.add_argument("--port", type=int, default=DEFAULT_PORT)
+    ns = p.parse_args(rest)
+    url = f"http://127.0.0.1:{ns.port}/"
+    print(f"ModuRouter 웹 대시보드를 엽니다: {url}")
+    print("(서버가 꺼져 있다면 먼저 `modu serve` 또는 `modu service install`을 실행하세요.)")
+    try:
+        webbrowser.open(url)
+    except Exception:
+        pass
+    return 0
+
+
 def _handle_config(router: ProviderRouter, rest: List[str]) -> int:
     p = argparse.ArgumentParser(prog="modu config", description="기본 모델·폴백 순서·음성·타임아웃 설정 관리")
     sub = p.add_subparsers(dest="cfg_cmd")
@@ -827,6 +928,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return _handle_doctor(router, rest)
             if sub == "config":
                 return _handle_config(router, rest)
+            if sub == "key":
+                return _handle_key(router, rest)
+            if sub == "setup":
+                return _handle_setup(router, rest)
+            if sub == "dashboard":
+                return _handle_dashboard(rest)
             if sub == "auth":
                 return _handle_auth(router, rest)
             if sub == "serve":
