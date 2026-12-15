@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import http.client
 import ipaddress
 import json
 import mimetypes
@@ -40,8 +41,12 @@ DEFAULT_PORT = 8790
 MAX_BODY_BYTES = 16 * 1024 * 1024
 MAX_SESSIONS = 500
 MAX_ACTIVITY = 100
+MAX_VISION_FETCH_BYTES = 20 * 1024 * 1024
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _PROXY_HEADERS = ("Forwarded", "X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP", "Tailscale-User-Login")
+# NAT64, 6to4 and deprecated site-local IPv6 ranges can reach private networks even when is_global says otherwise.
+_NON_PUBLIC_V6 = tuple(ipaddress.ip_network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "fec0::/10"))
+_IMAGE_MIME_RE = re.compile(r"image/[a-z0-9][a-z0-9.+-]*")
 _TOOL_CALL_TAG_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
 
 # Keep legacy model IDs listed alongside OpenRouter-style canonical IDs for full client compatibility
@@ -220,22 +225,79 @@ def _messages_prefix_key(messages: Sequence[Dict[str, Any]], scope: str = "auto"
     return hashlib.sha256(raw).hexdigest()[:32]
 
 
+def _public_ips(host: str, port: int) -> List[str]:
+    """Resolve host and return its addresses, or [] unless every resolved address is public."""
+    try:
+        ips = [ipaddress.ip_address(sockaddr[0]) for *_, sockaddr in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+    except (OSError, ValueError):
+        return []
+    if any(not ip.is_global or (ip.version == 6 and any(ip in n for n in _NON_PUBLIC_V6)) for ip in ips):
+        return []
+    return list(dict.fromkeys(str(ip) for ip in ips))
+
+
 def _is_safe_public_url(url: str) -> bool:
     """Block SSRF against loopback, private, link-local, and metadata IP ranges."""
     try:
         parsed = urllib.parse.urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             return False
-        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
-        if not infos:
-            return False
-        for _, _, _, _, sockaddr in infos:
-            ip = ipaddress.ip_address(sockaddr[0])
-            if not ip.is_global:
-                return False
-        return True
+        return bool(_public_ips(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)))
     except Exception:
         return False
+
+
+def _connect_public(address: Tuple[str, int], *args: Any, **kwargs: Any) -> socket.socket:
+    ips = _public_ips(address[0], address[1])
+    if not ips:
+        raise OSError(f"Refusing to connect to non-public address: {address[0]}")
+    err: Optional[OSError] = None
+    for ip in ips:
+        try:
+            return socket.create_connection((ip, address[1]), *args, **kwargs)
+        except OSError as exc:
+            err = exc
+    raise err  # type: ignore[misc]
+
+
+class _PublicOnlyConnection:
+    """Connect to the addresses that passed the public check, so a second DNS answer cannot change the target."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)  # type: ignore[call-arg]
+        # http.client opens its socket through this attribute (HTTPS wraps the result in TLS for the original host name).
+        self._create_connection = _connect_public
+
+
+class _PublicHTTPConnection(_PublicOnlyConnection, http.client.HTTPConnection):
+    pass
+
+
+class _PublicHTTPSConnection(_PublicOnlyConnection, http.client.HTTPSConnection):
+    pass
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def do_open(self, http_class: Any, req: Any, **kwargs: Any) -> Any:
+        return super().do_open(_PublicHTTPConnection, req, **kwargs)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def do_open(self, http_class: Any, req: Any, **kwargs: Any) -> Any:
+        return super().do_open(_PublicHTTPSConnection, req, **kwargs)
+
+
+class _HttpOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        if urllib.parse.urlsplit(newurl).scheme not in ("http", "https"):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+# Each redirect hop opens a new public-only connection. Proxies are skipped so the check sees the real target.
+_VISION_OPENER = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}), _PublicHTTPHandler, _PublicHTTPSHandler, _HttpOnlyRedirectHandler
+)
 
 
 def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -254,7 +316,9 @@ def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str
                 continue
             if url.startswith("data:") and ";base64," in url:
                 header, b64 = url.split(";base64,", 1)
-                mime = header[5:].strip() or "image/png"
+                mime = header[5:].split(";", 1)[0].strip().lower() or "image/png"
+                if not _IMAGE_MIME_RE.fullmatch(mime):
+                    continue
                 ext = mimetypes.guess_extension(mime) or ".png"
                 try:
                     out.append({"filename": f"vision_{idx}_{p_idx}{ext}", "mime_type": mime, "data": base64.b64decode(b64)})
@@ -263,9 +327,13 @@ def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str
             elif url.startswith(("http://", "https://")) and _is_safe_public_url(url):
                 try:
                     req = urllib.request.Request(url, headers={"User-Agent": "ModooRouter/0.5"})
-                    with urllib.request.urlopen(req, timeout=10) as resp:
-                        raw = resp.read(20 * 1024 * 1024)
-                        mime = str(resp.headers.get("Content-Type") or "image/png").split(";")[0].strip()
+                    with _VISION_OPENER.open(req, timeout=10) as resp:
+                        mime = str(resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                        if not _IMAGE_MIME_RE.fullmatch(mime):
+                            continue
+                        raw = resp.read(MAX_VISION_FETCH_BYTES + 1)
+                    if len(raw) > MAX_VISION_FETCH_BYTES:
+                        continue
                     ext = mimetypes.guess_extension(mime) or ".png"
                     out.append({"filename": f"vision_{idx}_{p_idx}{ext}", "mime_type": mime, "data": raw})
                 except Exception:

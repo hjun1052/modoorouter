@@ -1,14 +1,18 @@
-"""Tests for request host, origin, and content-type checks on the local gateway."""
+"""Tests for request origin checks and Vision URL fetching limits."""
 
 from __future__ import annotations
 
 import base64
 import http.client
+import ipaddress
 import json
 import socket
 import threading
 import unittest
+import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional, Tuple
+from unittest import mock
 
 from modu_cli import server as gw
 from modu_cli.providers import ChatResponse
@@ -219,6 +223,117 @@ class TestApiKeyServer(_GatewayCase):
         self.assertIn(b"connection: close", resp_head.lower())
         length = int(next(ln.split(b":", 1)[1] for ln in resp_head.split(b"\r\n") if ln.lower().startswith(b"content-length:")))
         self.assertEqual(len(resp_body), length)
+
+
+def _serve(routes: Dict[str, Tuple[int, Dict[str, str], bytes]], host: str = "127.0.0.1") -> ThreadingHTTPServer:
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            status, headers, body = routes[self.path]
+            self.send_response(status)
+            for k, v in headers.items():
+                self.send_header(k, v)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    class Server(ThreadingHTTPServer):
+        address_family = socket.AF_INET6 if ":" in host else socket.AF_INET
+        daemon_threads = True
+
+    srv = Server((host, 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def _vision(url: str) -> list:
+    return gw._extract_vision_attachments([{"role": "user", "content": [{"type": "image_url", "image_url": {"url": url}}]}])
+
+
+class TestVisionUrlFetch(unittest.TestCase):
+    """Local fixture servers on 127.0.0.1 stand in for public hosts; ::1 stays a private address."""
+
+    def setUp(self) -> None:
+        patcher = mock.patch.object(ipaddress.IPv4Address, "is_global", new=property(lambda self: True))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.routes: Dict[str, Tuple[int, Dict[str, str], bytes]] = {
+            "/img": (200, {"Content-Type": "image/png"}, b"IMG-BYTES!"),
+            "/page": (200, {"Content-Type": "text/html"}, b"<html></html>"),
+        }
+        self.public = _serve(self.routes)
+        self.addCleanup(self.public.server_close)
+        self.addCleanup(self.public.shutdown)
+        self.pub_port = self.public.server_address[1]
+
+    def _private_server(self) -> ThreadingHTTPServer:
+        try:
+            srv = _serve({"/s": (200, {"Content-Type": "image/png"}, b"PRIVATE")}, host="::1")
+        except OSError:
+            self.skipTest("IPv6 loopback is unavailable")
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return srv
+
+    def test_public_image_is_fetched(self) -> None:
+        atts = _vision(f"http://127.0.0.1:{self.pub_port}/img")
+        self.assertEqual([(a["mime_type"], a["data"]) for a in atts], [("image/png", b"IMG-BYTES!")])
+
+    def test_redirect_between_public_addresses_is_followed(self) -> None:
+        self.routes["/hop"] = (302, {"Location": f"http://127.0.0.1:{self.pub_port}/img"}, b"")
+        atts = _vision(f"http://127.0.0.1:{self.pub_port}/hop")
+        self.assertEqual([a["data"] for a in atts], [b"IMG-BYTES!"])
+
+    def test_redirect_to_private_address_is_not_followed(self) -> None:
+        priv = self._private_server()
+        self.routes["/hop"] = (302, {"Location": f"http://[::1]:{priv.server_address[1]}/s"}, b"")
+        atts = _vision(f"http://127.0.0.1:{self.pub_port}/hop")
+        self.assertFalse(any(a["data"] == b"PRIVATE" for a in atts))
+
+    def test_connection_uses_the_validated_address(self) -> None:
+        priv = self._private_server()
+        port = priv.server_address[1]
+        real = socket.getaddrinfo
+        answers = iter([(socket.AF_INET, ("127.0.0.1", port))])
+
+        def resolver(host: Any, prt: Any, *args: Any, **kwargs: Any) -> list:
+            if host != "img.test":
+                return real(host, prt, *args, **kwargs)
+            # The first lookup returns an accepted address; every later lookup returns a private one.
+            fam, addr = next(answers, (socket.AF_INET6, ("::1", port, 0, 0)))
+            return [(fam, socket.SOCK_STREAM, 6, "", addr)]
+
+        with mock.patch("socket.getaddrinfo", side_effect=resolver):
+            atts = _vision(f"http://img.test:{port}/s")
+        self.assertFalse(any(a["data"] == b"PRIVATE" for a in atts))
+
+    def test_non_image_response_is_dropped(self) -> None:
+        self.assertEqual(_vision(f"http://127.0.0.1:{self.pub_port}/page"), [])
+
+    def test_oversized_response_is_dropped(self) -> None:
+        with mock.patch.object(gw, "MAX_VISION_FETCH_BYTES", 4, create=True):
+            self.assertEqual(_vision(f"http://127.0.0.1:{self.pub_port}/img"), [])
+
+
+class TestVisionDataUriAndAddressRules(unittest.TestCase):
+    def test_data_uri_mime_must_be_a_plain_image_type(self) -> None:
+        b64 = base64.b64encode(b"x").decode("ascii")
+        self.assertEqual(_vision(f"data:image/png\r\nX-Test: 1;base64,{b64}"), [])
+        self.assertEqual(_vision(f"data:text/html;base64,{b64}"), [])
+        atts = _vision(f"data:image/jpeg;base64,{b64}")
+        self.assertEqual([a["mime_type"] for a in atts], ["image/jpeg"])
+
+    def test_translated_and_legacy_ipv6_ranges_are_not_public(self) -> None:
+        for url in ("http://[64:ff9b::a9fe:a9fe]/", "http://[64:ff9b:1::1]/", "http://[2002:7f00:1::]/", "http://[fec0::1]/"):
+            self.assertFalse(gw._is_safe_public_url(url), url)
+
+    def test_https_fetch_to_non_public_address_never_connects(self) -> None:
+        with mock.patch("socket.create_connection") as connect:
+            with self.assertRaises(urllib.error.URLError):
+                gw._VISION_OPENER.open("https://127.0.0.1:9/x.png", timeout=2)
+        connect.assert_not_called()
 
 
 if __name__ == "__main__":
