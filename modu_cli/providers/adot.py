@@ -213,13 +213,24 @@ class AdotProvider:
                 if not isinstance(raw_bytes, (bytes, bytearray)):
                     continue
                 up = self.upload_drive_file(bytes(raw_bytes), filename=fname, mime_type=mime, agent_id=agent_id)
-                fid = str(up.get("drive_file_id") or up.get("fileId") or up.get("id") or "")
+                first_res = (up.get("results") or [up])[0] if isinstance(up, dict) else {}
+                if not isinstance(first_res, dict):
+                    first_res = {}
+                fid = str(
+                    first_res.get("drive_file_id")
+                    or first_res.get("fileId")
+                    or first_res.get("id")
+                    or up.get("drive_file_id")
+                    or up.get("fileId")
+                    or up.get("id")
+                    or ""
+                )
                 if fid:
                     file_ids.append(fid)
                     uploaded_meta.append({
                         "drive_file_id": fid,
-                        "file_name": fname,
-                        "mime_type": mime,
+                        "file_name": str(first_res.get("filename") or fname),
+                        "mime_type": str(first_res.get("mimeType") or mime),
                         "size": len(raw_bytes),
                     })
             if file_ids:
@@ -584,11 +595,15 @@ class AdotProvider:
     def transcribe_audio(
         self,
         audio_bytes: bytes,
-        filename: str = "audio.mp3",
+        filename: str = "audio.m4a",
         duration_ms: int = 0,
-        report_type: str = "SUMMARY",
+        report_type: str = "AI_SUMMARY",
     ) -> Dict[str, Any]:
-        """Transcribe Korean audio via SKT Adot Note free STT pipeline."""
+        """Transcribe Korean audio via SKT Adot Note free STT pipeline (auto-converts non-m4a via ffmpeg)."""
+        import shutil
+        import subprocess
+        import tempfile
+
         me = self.ensure_session()
         if not me.get("authenticated"):
             raise ModuAPIError(
@@ -597,14 +612,43 @@ class AdotProvider:
                 status=401,
             )
         t0 = time.monotonic()
-        # 1. Create note
-        note_resp = self._req_json("POST", "/api/note/v1/notes", body={"title": Path(filename).stem or "음성 전사"})
+
+        # Adot Note accepts M4A/MP4 audio; auto-convert mp3/wav/ogg/etc. via ffmpeg when available
+        up_bytes = audio_bytes
+        up_name = filename or "audio.m4a"
+        ext = Path(up_name).suffix.lower()
+        if ext not in (".m4a", ".mp4"):
+            ffmpeg_bin = shutil.which("ffmpeg")
+            if ffmpeg_bin:
+                with tempfile.TemporaryDirectory(prefix="modu_stt_") as td:
+                    src_p = Path(td) / (Path(up_name).name or "in.bin")
+                    dst_p = Path(td) / (Path(up_name).stem + ".m4a")
+                    src_p.write_bytes(audio_bytes)
+                    proc = subprocess.run(
+                        [ffmpeg_bin, "-y", "-i", str(src_p), "-vn", "-c:a", "aac", "-b:a", "96k", str(dst_p)],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=60,
+                    )
+                    if proc.returncode == 0 and dst_p.is_file():
+                        up_bytes = dst_p.read_bytes()
+                        up_name = dst_p.name
+
+        # 1. Create file-upload note via v2 endpoint
+        note_resp = self._req_json(
+            "POST",
+            "/api/note/v2/notes",
+            body={"title": Path(up_name).stem or "음성 전사", "uploadType": "file"},
+        )
         note_data = note_resp.get("data") if isinstance(note_resp, dict) else note_resp
         note_id = str((note_data or {}).get("noteId") or (note_data or {}).get("id") or "")
         if not note_id:
             raise ModuAPIError(f"에이닷 노트 생성 실패: {note_resp}", provider="adot")
 
-        # 2. Request signed audio upload URL & PUT bytes
+        # 2. Transition note status to FILE_UPLOADING
+        self._req_json("PUT", f"/api/note/v1/notes/{note_id}/status", body={"status": "FILE_UPLOADING"})
+
+        # 3. Request signed upload URL & POST multipart audio file
         up_resp = self._req_json(
             "POST",
             "/api/note/v1/files/upload/signed-url",
@@ -612,29 +656,58 @@ class AdotProvider:
         )
         up_data = up_resp.get("data") if isinstance(up_resp, dict) else up_resp
         signed_url = str((up_data or {}).get("signedUrl") or "")
-        file_id = str((up_data or {}).get("fileId") or (up_data or {}).get("id") or note_id)
+        file_id = str((up_data or {}).get("fileId") or (up_data or {}).get("id") or "")
         if not signed_url:
             raise ModuAPIError(f"에이닷 노트 업로드 URL 발급 실패: {up_resp}", provider="adot")
 
-        mime = mimetypes.guess_type(filename)[0] or "audio/mpeg"
+        mime = "audio/mp4" if Path(up_name).suffix.lower() in (".m4a", ".mp4") else (mimetypes.guess_type(up_name)[0] or "audio/mp4")
+        full_signed_url = urllib.parse.urljoin(self.base_url + "/", signed_url)
+        mp_body, mp_ctype = _encode_multipart({}, [("file", up_name, up_bytes, mime)])
+        put_headers = self._headers("application/json")
+        put_headers["Content-Type"] = mp_ctype
         put_req = urllib.request.Request(
-            signed_url,
-            data=audio_bytes,
-            headers={"Content-Type": mime},
-            method="PUT",
+            full_signed_url,
+            data=mp_body,
+            headers=put_headers,
+            method="POST",
         )
+        detected_duration = int(duration_ms or 0)
         try:
-            with urllib.request.urlopen(put_req, timeout=self.timeout) as put_resp:
-                put_resp.read()
+            with self._opener.open(put_req, timeout=self.timeout) as put_resp:
+                up_res_raw = put_resp.read().decode("utf-8", errors="replace")
+                try:
+                    up_res_json = json.loads(up_res_raw) if up_res_raw else {}
+                    if isinstance(up_res_json, dict):
+                        ud = up_res_json.get("data") if isinstance(up_res_json.get("data"), dict) else up_res_json
+                        if ud.get("fileId") or ud.get("id"):
+                            file_id = str(ud.get("fileId") or ud.get("id"))
+                        if ud.get("durationMs"):
+                            detected_duration = int(ud["durationMs"])
+                except json.JSONDecodeError:
+                    pass
+        except urllib.error.HTTPError as exc:
+            try:
+                err_txt = exc.read().decode("utf-8", errors="replace")
+                raise ModuAPIError(
+                    f"에이닷 노트 오디오 업로드 실패 (HTTP {exc.code}): {err_txt[:200]}",
+                    provider="adot",
+                    status=exc.code,
+                ) from exc
+            finally:
+                try:
+                    exc.close()
+                except Exception:
+                    pass
         except Exception as exc:
             raise ModuAPIError(f"에이닷 노트 오디오 업로드 실패: {exc}", provider="adot") from exc
 
-        # 3. Stream STT transcription
+        # 4. Run STT + AI Summary SSE stream
+        eff_report = report_type if report_type and report_type != "SUMMARY" else "AI_SUMMARY"
         stt_payload = json.dumps({
             "fileId": file_id,
             "noteId": note_id,
-            "durationMs": int(duration_ms or 0),
-            "reportType": report_type,
+            "durationMs": detected_duration,
+            "reportType": eff_report,
         }).encode("utf-8")
         stt_req = urllib.request.Request(
             f"{self.base_url}/api/note/v1/files/stt/stream",
@@ -642,7 +715,7 @@ class AdotProvider:
             headers=self._headers("text/event-stream", json_body=True),
             method="POST",
         )
-        chunks: List[str] = []
+        summary_chunks: List[str] = []
         try:
             with self._opener.open(stt_req, timeout=max(self.timeout, 120.0)) as resp:
                 for raw in resp:
@@ -664,9 +737,9 @@ class AdotProvider:
                     if choices and isinstance(choices[0], dict):
                         delta = choices[0].get("delta")
                         if isinstance(delta, str):
-                            chunks.append(delta)
+                            summary_chunks.append(delta)
                         elif isinstance(delta, dict) and delta.get("content"):
-                            chunks.append(str(delta["content"]))
+                            summary_chunks.append(str(delta["content"]))
         except urllib.error.HTTPError as exc:
             try:
                 raise ModuAPIError(
@@ -680,10 +753,35 @@ class AdotProvider:
                 except Exception:
                     pass
 
+        # 5. Fetch verbatim transcript utterances with speaker diarization
+        segments: List[Dict[str, Any]] = []
+        transcript_parts: List[str] = []
+        try:
+            tr_resp = self._req_json("GET", f"/api/note/v1/notes/{note_id}/transcripts/all")
+            for seg in (tr_resp.get("data") or []) if isinstance(tr_resp, dict) else []:
+                if not isinstance(seg, dict):
+                    continue
+                txt = str(seg.get("content") or "").strip()
+                if txt:
+                    transcript_parts.append(txt)
+                    segments.append({
+                        "speaker": seg.get("displaySpeaker") or seg.get("speaker") or f"화자 {seg.get('spk', 0)}",
+                        "start_ms": seg.get("startAt", 0),
+                        "duration_ms": seg.get("duration", 0),
+                        "text": txt,
+                    })
+        except Exception:
+            pass
+
+        summary_text = "".join(summary_chunks).strip()
+        full_text = " ".join(transcript_parts).strip() or summary_text
         return {
             "provider": "adot",
             "model": "skt/adot-stt",
             "note_id": note_id,
-            "text": "".join(chunks).strip(),
+            "duration_ms": detected_duration,
+            "text": full_text,
+            "summary": summary_text,
+            "segments": segments,
             "latency_ms": int((time.monotonic() - t0) * 1000),
         }
