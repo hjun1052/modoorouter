@@ -16,34 +16,48 @@
 
 ---
 
-## 핵심 기능 (v0.3.0)
+## 핵심 기능 (v0.4.0)
 
-- **로컬 웹 대시보드 (`http://127.0.0.1:8790/`)**: `modu serve` 실행 후 브라우저에서 실시간 3사 헬스/지연 모니터링, 채팅·3사 비교 플레이그라운드, 무료 한국어 TTS MP3 생성·재생, 쿠키 cURL 붙여넣기 인증까지 한 번에
+- **OpenRouter 스타일 로컬 웹 대시보드 (`http://127.0.0.1:8790/`)**: 모델 카탈로그 & 상세 페이지, 실시간 SSE 스트리밍 채팅방, 3사 Compare Arena, 무료 한국어 TTS 스튜디오, Open WebUI·Cursor·Continue·Claude Desktop 앱별 연동 프리셋 내장
 - **OpenRouter 스타일 무료 한국어 AI API**:
-  - 모델 ID: `modu/auto`, `modu/auto:fast`, `modu/auto:deep`, `modu/auto:race`, `skt/adot-all`, `daum/eeumcube(:speed|:balanced|:quality)`, `kakao/toktok`, `nc/varco-tts`
+  - 모델 ID: `mor/auto`, `mor/auto:fast`, `mor/auto:deep`, `mor/auto:race`, `skt/adot-all`, `daum/eeumcube(:speed|:balanced|:quality)`, `kakao/toktok`, `nc/varco-tts`
   - `POST /v1/chat/completions` (`models: [...]` 폴백 배열, `provider.order`, 스트리밍, `stop`, `response_format: json_object`)
   - `POST /v1/responses` (OpenAI Responses API, 스트리밍 지원)
   - `POST /v1/audio/speech` (**무료 한국어 NC 바르코 TTS API** 5종: `mina`, `marceline`, `leila`, `lucas`, `mathias`)
   - `POST /v1/compare`, `GET /v1/models`, `GET /v1/trends`, `GET /v1/stats`, `GET /v1/health`
 - **서킷 브레이커 & 자동 폴백**: 403 익명 한도·429·5xx 발생 시 자동 쿨다운 후 다음 프로바이더로 무중단 전환
-- **초기 설정 마법사(`modu setup`) & 선택적 API 키(`modu key create`)**: 로컬은 무인증(Ollama 방식)으로 즉시 쓰고, `--host 0.0.0.0` 외부 바인딩 시 `sk-modu-...` 키 자동 보호
-- **원클릭 MCP(`modu mcp install`) & 상시 백그라운드 데몬(`modu service install`)**
+- **브라우저 자동 로그인(`mor setup`) & 자가 업데이트(`mor update`)**: Chrome/Arc/Brave/Edge/Whale/Firefox 자동 쿠키 추출 + 한 줄 업데이트
+
+<p align="center">
+  <img src="./assets/dashboard.jpg" alt="ModooRouter OpenRouter-style Local Dashboard" width="840" />
+</p>
 
 ---
 
 ## 10초 설치
 
+**macOS / Linux**:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash
 ```
 
-또는 직접 클론:
+**Windows (PowerShell)**:
 
-```bash
-git clone https://github.com/hjun1052/modoorouter.git
-mkdir -p ~/.local/bin
-ln -sf "$PWD/modoorouter/bin/modu" ~/.local/bin/modu
+```powershell
+irm https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.ps1 | iex
 ```
+
+---
+
+## 실전 킬러 레시피 3종
+
+1. **Open WebUI / 뉴스 브리핑 봇용 무료 한국어 TTS API** (로그인·결제 불필요)
+   - Open WebUI `Audio → Text-to-Speech`에서 `Engine: OpenAI`, `URL: http://127.0.0.1:8790/v1`, `Model: tts-1`, `Voice: mina` 입력하면 끝!
+2. **Claude Desktop · Cursor에 “한국 실시간 검색 + 다음 트렌드” 장착**
+   - `mor mcp install` 한 줄로 5종 MCP 도구(`modu_chat`, `modu_compare`, `modu_models`, `modu_trend`, `modu_tts`) 자동 등록.
+3. **비싼 토큰 아끼는 커밋 메시지·요약·번역 보조 모델**
+   - `git diff | mor -s "Conventional Commits 한 줄" "커밋 메시지 작성해줘"` 또는 `mor update`로 언제든 최신 유지.
 
 ---
 

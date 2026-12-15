@@ -49,7 +49,7 @@
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Linux, Windows",
         "programmingLanguage": "Python",
-        "softwareVersion": "0.3.0",
+        "softwareVersion": "0.4.0",
         "license": "https://opensource.org/licenses/MIT",
         "url": "https://hjun1052.github.io/modoorouter/en/",
         "downloadUrl": "https://github.com/hjun1052/modoorouter/releases",
@@ -97,7 +97,7 @@
         <summary aria-label="Switch CLI Product">
           <img src="../assets/modoo-logo.svg" alt="ModooRouter" style="width:30px;height:30px;border-radius:8px;display:block;" />
           <span>ModooRouter</span>
-          <span class="brand-sub">v0.3.0</span>
+          <span class="brand-sub">v0.4.0</span>
           <svg class="suite-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
         </summary>
         <div class="suite-menu" role="menu">
@@ -187,7 +187,7 @@
 
         <div class="cta-row">
           <a class="btn btn-primary" href="#quickstart">10-Second Quickstart</a>
-          <a class="btn btn-ghost" href="https://github.com/hjun1052/modoorouter/releases" target="_blank" rel="noopener">Release v0.3.0</a>
+          <a class="btn btn-ghost" href="https://github.com/hjun1052/modoorouter/releases" target="_blank" rel="noopener">Release v0.4.0</a>
           <a class="btn btn-ghost" href="#compare">Provider Matrix</a>
         </div>
 
@@ -487,12 +487,12 @@ mor tts "안녕하세요, 모두라우터 무료 음성입니다." -v mina -o vo
           </div>
 
           <div class="code-pane" data-code-pane="win">
-<pre><code>git clone https://github.com/hjun1052/modoorouter.git
-cd modoorouter
+<pre><code># One-line Windows PowerShell install (registers mor, modu, modoorouter on PATH)
+irm https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.ps1 | iex
 
-python -m modu_cli "Hello from Windows!"
-python -m modu_cli serve --port 8790
-python -m modu_cli service install</code></pre>
+mor "Hello from Windows!"
+mor dashboard
+mor update</code></pre>
           </div>
 
           <div class="code-pane" data-code-pane="sdk">

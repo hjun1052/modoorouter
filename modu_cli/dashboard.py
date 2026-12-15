@@ -531,8 +531,14 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
         </div>
 
         <div class="box">
-          <div style="display:flex;align-items:center;justify-content:space-between;">
-            <strong>OpenAI Python SDK (OpenRouter-style Fallback + Free KR TTS)</strong>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+            <div class="snip-tabs" id="connect-tabs">
+              <button class="snip-tab active" type="button" data-ct="py">OpenAI Python SDK</button>
+              <button class="snip-tab" type="button" data-ct="openwebui">Open WebUI (Chat + TTS)</button>
+              <button class="snip-tab" type="button" data-ct="cursor">Cursor / Continue</button>
+              <button class="snip-tab" type="button" data-ct="mcp">Claude Desktop (MCP)</button>
+              <button class="snip-tab" type="button" data-ct="node">Node.js / TS</button>
+            </div>
             <button class="btn sm" id="copy-sdk" type="button">Copy</button>
           </div>
           <pre class="code" id="sdk-code"></pre>
@@ -544,7 +550,8 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
   <script>
     const origin = window.location.origin;
     document.getElementById('ep-host').textContent = window.location.host;
-    const sdkSnippet = `from openai import OpenAI
+    const connectSnippets = {{
+      py: `from openai import OpenAI
 
 client = OpenAI(base_url="${{origin}}/v1", api_key="mor")
 
@@ -556,10 +563,68 @@ resp = client.chat.completions.create(
 )
 print(resp.choices[0].message.content)
 
-# 2. Free Korean NC Varco TTS
+# 2. Free Korean NC Varco TTS (drop-in OpenAI TTS replacement)
 speech = client.audio.speech.create(model="tts-1", voice="mina", input="안녕하세요!")
-speech.stream_to_file("hello.mp3")`;
-    document.getElementById('sdk-code').textContent = sdkSnippet;
+speech.stream_to_file("hello.mp3")`,
+      openwebui: `# Open WebUI 설정 (Admin Settings -> Connections / Audio)
+# 1) OpenAI API Connection:
+URL     : ${{origin}}/v1
+API Key : mor
+Models  : mor/auto, skt/adot-all, daum/eeumcube:quality, kakao/toktok
+
+# 2) Audio -> Text-to-Speech (무료 한국어 NC 바르코 TTS):
+Engine  : OpenAI
+URL     : ${{origin}}/v1
+API Key : mor
+Model   : tts-1
+Voice   : mina   (mina | marceline | leila | lucas | mathias)`,
+      cursor: `// Cursor (Settings -> Models -> Override OpenAI Base URL)
+Base URL : ${{origin}}/v1
+API Key  : mor
+Model    : mor/auto   (또는 daum/eeumcube:quality, skt/adot-all)
+
+// Continue.dev (~/.continue/config.json)
+{{
+  "models": [
+    {{
+      "title": "ModooRouter Auto (Free KR AI)",
+      "provider": "openai",
+      "model": "mor/auto",
+      "apiBase": "${{origin}}/v1",
+      "apiKey": "mor"
+    }}
+  ]
+}}`,
+      mcp: `# 터미널에서 한 줄로 자동 등록 (Claude Desktop · Cursor · Claude Code · Antigravity)
+mor mcp install
+
+# 수동 등록 시 (claude_desktop_config.json / ~/.cursor/mcp.json):
+{{
+  "mcpServers": {{
+    "modu-ai": {{
+      "command": "mor",
+      "args": ["mcp"]
+    }}
+  }}
+}}`,
+      node: `import OpenAI from "openai";
+
+const client = new OpenAI({{ baseURL: "${{origin}}/v1", apiKey: "mor" }});
+const resp = await client.chat.completions.create({{
+  model: "mor/auto",
+  messages: [{{ role: "user", content: "한국 최신 AI 뉴스 요약해줘" }}],
+}});
+console.log(resp.choices[0].message.content);`,
+    }};
+    let activeConnectTab = 'py';
+    document.getElementById('sdk-code').textContent = connectSnippets.py;
+    document.querySelectorAll('#connect-tabs .snip-tab').forEach(btn => {{
+      btn.addEventListener('click', () => {{
+        activeConnectTab = btn.dataset.ct;
+        document.querySelectorAll('#connect-tabs .snip-tab').forEach(b => b.classList.toggle('active', b === btn));
+        document.getElementById('sdk-code').textContent = connectSnippets[activeConnectTab];
+      }});
+    }});
 
     function hdrs() {{
       const h = {{ 'Content-Type': 'application/json' }};
@@ -975,7 +1040,7 @@ speech.stream_to_file("hello.mp3")`;
       msg.textContent = r.ok ? ('✓ 동기화 완료: ' + JSON.stringify(d.synced || [])) : ('오류: ' + (d.error?.message || r.status));
       refreshAll();
     }});
-    document.getElementById('copy-sdk').addEventListener('click', function() {{ copyText(sdkSnippet, this); }});
+    document.getElementById('copy-sdk').addEventListener('click', function() {{ copyText(connectSnippets[activeConnectTab], this); }});
   </script>
 </body>
 </html>

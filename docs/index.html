@@ -50,7 +50,7 @@
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Linux, Windows",
         "programmingLanguage": "Python",
-        "softwareVersion": "0.3.0",
+        "softwareVersion": "0.4.0",
         "license": "https://opensource.org/licenses/MIT",
         "url": "https://hjun1052.github.io/modoorouter/",
         "downloadUrl": "https://github.com/hjun1052/modoorouter/releases",
@@ -118,7 +118,7 @@
         <summary aria-label="CLI 제품 전환 메뉴">
           <img src="assets/modoo-logo.svg" alt="ModooRouter" style="width:30px;height:30px;border-radius:8px;display:block;" />
           <span>모두라우터</span>
-          <span class="brand-sub">v0.3.0</span>
+          <span class="brand-sub">v0.4.0</span>
           <svg class="suite-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
         </summary>
         <div class="suite-menu" role="menu">
@@ -204,7 +204,7 @@
 
         <div class="cta-row">
           <a class="btn btn-primary" href="#quickstart">10초 설치 시작하기</a>
-          <a class="btn btn-ghost" href="https://github.com/hjun1052/modoorouter/releases" target="_blank" rel="noopener">릴리즈 v0.3.0</a>
+          <a class="btn btn-ghost" href="https://github.com/hjun1052/modoorouter/releases" target="_blank" rel="noopener">릴리즈 v0.4.0</a>
           <a class="btn btn-ghost" href="#compare">3사 API · 기능 비교표</a>
         </div>
 
@@ -357,7 +357,10 @@
           <p>터미널, OpenAI SDK, Open WebUI, Claude Desktop, Cursor 어디서든 동일한 표준 프로토콜로 한국 모두의 AI를 호출합니다.</p>
         </div>
 
-        <div class="arch-card">
+        <div class="arch-card" style="padding:16px;overflow:hidden;">
+          <img src="assets/dashboard.jpg" alt="ModooRouter OpenRouter 스타일 로컬 웹 대시보드 실제 화면" style="width:100%;height:auto;border-radius:14px;display:block;border:1px solid rgba(255,255,255,0.08);" loading="lazy" />
+        </div>
+        <div class="arch-card" style="margin-top:20px;">
           <svg viewBox="0 0 1040 310" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="modu-ai-cli 통합 라우터 아키텍처 다이어그램">
             <defs>
               <linearGradient id="hubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -523,17 +526,13 @@ mor tts "안녕하세요, 무료 한국어 음성입니다." -v mina -o voice.mp
           </div>
 
           <div class="code-pane" data-code-pane="win">
-<pre><code># 1. 저장소 클론
-git clone https://github.com/hjun1052/modoorouter.git
-cd modoorouter
+<pre><code># 1. Windows PowerShell 원라인 설치 (mor · modu · modoorouter 자동 PATH 등록 + 설정 마법사)
+irm https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.ps1 | iex
 
-# 2. 바로 실행 (Python 3.9+ 표준 라이브러리만 사용)
-python -m modu_cli "오늘 서울 날씨에 어울리는 점심 추천해줘"
-python -m modu_cli compare "Rust vs Go 장단점"
-python -m modu_cli serve --port 8790
-
-# 3. Windows Task Scheduler 백그라운드 데몬 자동 등록
-python -m modu_cli service install</code></pre>
+# 2. 바로 실행 &amp; 웹 대시보드
+mor "오늘 서울 날씨에 어울리는 점심 추천해줘"
+mor dashboard           # http://127.0.0.1:8790/
+mor update              # 한 줄 자가 업데이트</code></pre>
           </div>
 
           <div class="code-pane" data-code-pane="sdk">

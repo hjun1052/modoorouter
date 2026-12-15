@@ -56,6 +56,7 @@ SUBCOMMANDS = {
     "key",
     "setup",
     "dashboard",
+    "update",
     "auth",
     "serve",
     "service",
@@ -686,6 +687,28 @@ def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
     return 0
 
 
+def _handle_update(rest: List[str]) -> int:
+    repo_dir = Path(__file__).resolve().parent.parent
+    if not (repo_dir / ".git").exists():
+        print("Git 설치 경로가 아닙니다. 최신 버전 설치: curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash", file=sys.stderr)
+        return 1
+    print(f"ModooRouter 업데이트 확인 중... ({repo_dir})")
+    proc = subprocess.run(["git", "-C", str(repo_dir), "pull", "--ff-only"], check=False)
+    if proc.returncode != 0:
+        print("업데이트 실패: 로컬 변경사항이 있거나 네트워크 오류입니다.", file=sys.stderr)
+        return proc.returncode
+    try:
+        st = service_status()
+        if st.get("running"):
+            stop_service()
+            start_service()
+            print(_c("✓ 백그라운드 게이트웨이 데몬을 최신 버전으로 재시작했습니다.", "32", sys.stdout))
+    except Exception:
+        pass
+    print(_c("✓ ModooRouter 업데이트 완료!", "32", sys.stdout))
+    return 0
+
+
 def _handle_dashboard(rest: List[str]) -> int:
     p = argparse.ArgumentParser(prog="modu dashboard", description="로컬 ModooRouter 웹 대시보드 열기")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -1048,6 +1071,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return _handle_setup(router, rest)
             if sub == "dashboard":
                 return _handle_dashboard(rest)
+            if sub == "update":
+                return _handle_update(rest)
             if sub == "auth":
                 return _handle_auth(router, rest)
             if sub == "serve":
