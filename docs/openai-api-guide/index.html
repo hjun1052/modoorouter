@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-VRRGC90MZW"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-VRRGC90MZW');
+  </script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="google-site-verification" content="XGrhtRwms4tTW7HyaE7XHIc2gG5BI-7yCKSFDv74REA" />
+  <meta name="naver-site-verification" content="d50c6046f73990e97232ff403901be86e439bc40" />
+  <title>에이닷올 · 이음큐브 · 톡톡박사 OpenAI 호환 API 연동 가이드 — Open WebUI · Cursor · Python SDK (모두라우터)</title>
+  <meta name="description" content="SKT 에이닷올, 다음 이음큐브, 카카오 톡톡박사를 로컬 OpenAI 호환 API(http://127.0.0.1:8790/v1)로 띄워 Python SDK, Node.js, Open WebUI, Cursor, Continue, Claude Desktop MCP에 연결하는 완벽 가이드." />
+  <meta name="keywords" content="에이닷올 API, 이음큐브 API, 톡톡박사 API, 모두의 AI API, OpenAI 호환 무료 API, Open WebUI 연동, Cursor 무료 API, MCP 서버, 모두라우터, ModooRouter" />
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />
+  <link rel="canonical" href="https://hjun1052.github.io/modoorouter/openai-api-guide/" />
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg?v=3" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32x32.png?v=3" />
+  <link rel="shortcut icon" href="../favicon.ico?v=3" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../assets/apple-touch-icon.png?v=3" />
+  <link rel="stylesheet" href="../assets/style.css?v=4" />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:site_name" content="모두라우터 (ModooRouter)" />
+  <meta property="og:title" content="에이닷올 · 이음큐브 · 톡톡박사 OpenAI 호환 API 연동 가이드" />
+  <meta property="og:description" content="base_url 한 줄로 Python SDK, Open WebUI, Cursor, Continue, Claude Desktop에 한국 무료 AI 3사를 연결하세요." />
+  <meta property="og:url" content="https://hjun1052.github.io/modoorouter/openai-api-guide/" />
+  <meta property="og:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png?v=2" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="에이닷올 · 이음큐브 · 톡톡박사 OpenAI API 연동 가이드" />
+  <meta name="twitter:description" content="OpenAI SDK, Open WebUI, Cursor, Continue, MCP 연동 예제 모음." />
+  <meta name="twitter:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png?v=2" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "모두라우터", "item": "https://hjun1052.github.io/modoorouter/" },
+          { "@type": "ListItem", "position": 2, "name": "OpenAI API 연동 가이드", "item": "https://hjun1052.github.io/modoorouter/openai-api-guide/" }
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "name": "모두의 AI 3사를 OpenAI 호환 API로 띄우는 방법",
+        "step": [
+          { "@type": "HowToStep", "name": "모두라우터 설치", "text": "curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash" },
+          { "@type": "HowToStep", "name": "로컬 게이트웨이 실행", "text": "mor serve --port 8790" },
+          { "@type": "HowToStep", "name": "클라이언트 base_url 변경", "text": "base_url을 http://127.0.0.1:8790/v1, model을 mor/auto로 설정" }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="../">
+      <svg width="28" height="25" viewBox="16 20 96 86" fill="none" aria-hidden="true" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+        <defs>
+          <linearGradient id="l1" x1="30" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#6366F1"/></linearGradient>
+          <linearGradient id="l2" x1="64" y1="48" x2="64" y2="96" gradientUnits="userSpaceOnUse"><stop stop-color="#A855F7"/><stop offset="1" stop-color="#FB7185"/></linearGradient>
+          <linearGradient id="l3" x1="98" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#FACC15"/><stop offset="1" stop-color="#FB7185"/></linearGradient>
+        </defs>
+        <path d="M30 92V46c0-9 10-13 17-7l17 16" stroke="url(#l1)"/>
+        <path d="M98 92V46c0-9-10-13-17-7L64 55" stroke="url(#l3)"/>
+        <path d="M64 55v39" stroke="url(#l2)"/>
+      </svg>
+      모두라우터
+    </a>
+    <nav aria-label="주 메뉴">
+      <a class="sec" href="../">홈</a>
+      <a class="sec" href="../compare/">3사 비교</a>
+      <a class="sec" href="../free-korean-tts-api/">무료 TTS API</a>
+      <a href="https://github.com/hjun1052/modoorouter">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="wrap" style="padding-top:48px">
+      <h1>에이닷올 · 이음큐브 · 톡톡박사<br />OpenAI 호환 API 연동 가이드</h1>
+      <p class="lead">모두라우터(<code>mor serve</code>)를 띄우면 <code>http://127.0.0.1:8790/v1</code>에서 표준 OpenAI API가 열립니다. 자동 폴백, Tool Calling, 자동 네이티브 멀티턴, 무료 한국어 TTS까지 한 주소로 쓸 수 있습니다.</p>
+    </section>
+
+    <section class="wrap" style="padding-top:40px">
+      <h2>지원 엔드포인트</h2>
+      <div class="table" tabindex="0" role="region" aria-label="OpenAI 호환 엔드포인트">
+        <table>
+          <thead><tr><th scope="col">엔드포인트</th><th scope="col">기능</th><th scope="col">특징</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>POST /v1/chat/completions</code></th><td>대화 · 스트리밍 · Tool Calling</td><td><code>models: [...]</code> 폴백 배열, <code>tools</code>, <code>response_format: json_object</code>, 자동 멀티턴 세션 재사용</td></tr>
+            <tr><th scope="row"><code>POST /v1/responses</code></th><td>OpenAI Responses API</td><td>최신 OpenAI Responses 형식(비스트리밍 · SSE 스트리밍)</td></tr>
+            <tr><th scope="row"><code>POST /v1/audio/speech</code></th><td>무료 한국어 NC 바르코 TTS</td><td>5종 한국어 보이스, 긴 문장 자동 분할, MP3 출력</td></tr>
+            <tr><th scope="row"><code>POST /v1/compare</code></th><td>3사 병렬 비교</td><td>에이닷올 · 이음큐브 · 톡톡박사 동시 호출 결과 반환</td></tr>
+            <tr><th scope="row"><code>GET /v1/models</code> · <code>/v1/activity</code></th><td>모델 카탈로그 · 활동 로그</td><td>프로바이더 상태, 폴백 순서, 최근 API 호출 이력 조회</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrap use" id="use" data-tabs>
+      <h2>앱별 연동 예제</h2>
+      <div class="tabs">
+        <button type="button" aria-pressed="true">Python SDK</button>
+        <button type="button" aria-pressed="false">Node.js / TS</button>
+        <button type="button" aria-pressed="false">Open WebUI</button>
+        <button type="button" aria-pressed="false">Cursor / Continue</button>
+        <button type="button" aria-pressed="false">Claude Desktop (MCP)</button>
+      </div>
+      <div class="pane">
+        <div><h3>OpenAI Python SDK (+ 폴백 배열)</h3><p><code>extra_body={"models": [...]}</code>로 원하는 폴백 순서를 요청마다 직접 지정할 수 있습니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code>from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8790/v1", api_key="mor")
+
+resp = client.chat.completions.create(
+    model="mor/auto",
+    extra_body={"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/talktalk"]},
+    messages=[{"role": "user", "content": "2026년 한국 AI 반도체 생태계 요약"}],
+)
+print(resp.choices[0].message.content)</code></pre></div>
+      </div>
+      <div class="pane">
+        <div><h3>Node.js / TypeScript</h3><p>공식 <code>openai</code> npm 패키지에서 <code>baseURL</code>만 바꾸면 스트리밍까지 바로 동작합니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code>import OpenAI from "openai";
+
+const client = new OpenAI({
+  baseURL: "http://127.0.0.1:8790/v1",
+  apiKey: "mor",
+});
+
+const stream = await client.chat.completions.create({
+  model: "mor/auto",
+  stream: true,
+  messages: [{ role: "user", content: "파이썬과 Go 장단점 3줄 비교" }],
+});
+for await (const chunk of stream) {
+  process.stdout.write(chunk.choices[0]?.delta?.content || "");
+}</code></pre></div>
+      </div>
+      <div class="pane">
+        <div><h3>Open WebUI (채팅 + 무료 TTS)</h3><p>로컬 Open WebUI의 OpenAI Connection과 Audio TTS에 같은 주소를 넣으면 채팅과 한국어 음성 읽기가 모두 무료로 연결됩니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># 1) Connections -> OpenAI API
+URL     : http://127.0.0.1:8790/v1
+API Key : mor
+
+# 2) Audio -> Text-to-Speech (OpenAI)
+URL     : http://127.0.0.1:8790/v1
+API Key : mor
+Model   : tts-1
+Voice   : mina</code></pre></div>
+      </div>
+      <div class="pane">
+        <div><h3>Cursor / Continue</h3><p>OpenAI Base URL 오버라이드 또는 <code>~/.continue/config.json</code>에 등록해 바로 쓸 수 있습니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code>// ~/.continue/config.json
+{
+  "models": [
+    {
+      "title": "ModooRouter Auto (Free KR AI)",
+      "provider": "openai",
+      "model": "mor/auto",
+      "apiBase": "http://127.0.0.1:8790/v1",
+      "apiKey": "mor"
+    }
+  ]
+}</code></pre></div>
+      </div>
+      <div class="pane">
+        <div><h3>Claude Desktop · Claude Code (MCP)</h3><p><code>mor mcp install</code> 한 줄이면 설치된 클라이언트를 자동 탐지해 5개 MCP 도구를 등록합니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># 자동 등록
+mor mcp install
+
+# 백그라운드 데몬 등록 (부팅 시 :8790 자동 실행)
+mor service install</code></pre></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>모두라우터는 MIT 라이선스로 공개한 비공식 오픈소스 프로젝트입니다.</p>
+      <ul>
+        <li><a href="../">모두라우터 홈</a></li>
+        <li><a href="../free-korean-tts-api/">무료 한국어 TTS API</a></li>
+        <li><a href="../compare/">모두의 AI 3사 비교</a></li>
+        <li><a href="https://github.com/hjun1052/modoorouter">GitHub</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll('[data-tabs]').forEach(root => {
+      const tabs = [...root.querySelectorAll('.tabs button')];
+      const panes = [...root.querySelectorAll('.pane, [data-pane]')];
+      const pick = n => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', i === n)); panes.forEach((p, i) => { p.hidden = i !== n; }); };
+      tabs.forEach((b, i) => b.addEventListener('click', () => pick(i)));
+      pick(0);
+    });
+    document.querySelectorAll('.copy').forEach(b => {
+      const label = b.textContent;
+      b.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(b.nextElementSibling.textContent); b.textContent = '복사됨'; } catch (_) { b.textContent = '복사 실패'; }
+        setTimeout(() => { b.textContent = label; }, 1400);
+      });
+    });
+  </script>
+</body>
+</html>

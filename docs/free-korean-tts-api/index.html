@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-VRRGC90MZW"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-VRRGC90MZW');
+  </script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="google-site-verification" content="XGrhtRwms4tTW7HyaE7XHIc2gG5BI-7yCKSFDv74REA" />
+  <meta name="naver-site-verification" content="d50c6046f73990e97232ff403901be86e439bc40" />
+  <title>무료 한국어 TTS API — NC 바르코 5종 음성 · OpenAI /v1/audio/speech 무료 대체 (모두라우터)</title>
+  <meta name="description" content="로그인과 API 키 없이 바로 쓰는 무료 한국어 TTS API. NC 바르코(Varco) 한국어 목소리 5종을 OpenAI SDK(/v1/audio/speech), Open WebUI, 터미널 CLI로 무료 MP3 변환하는 방법." />
+  <meta name="keywords" content="무료 한국어 TTS API, 한국어 TTS 무료, NC 바르코 TTS, OpenAI TTS 무료 대체, v1 audio speech 한국어, Open WebUI 한국어 TTS, 모두라우터, ModooRouter" />
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />
+  <link rel="canonical" href="https://hjun1052.github.io/modoorouter/free-korean-tts-api/" />
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg?v=3" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32x32.png?v=3" />
+  <link rel="shortcut icon" href="../favicon.ico?v=3" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../assets/apple-touch-icon.png?v=3" />
+  <link rel="stylesheet" href="../assets/style.css?v=4" />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:site_name" content="모두라우터 (ModooRouter)" />
+  <meta property="og:title" content="무료 한국어 TTS API — NC 바르코 5종 · OpenAI SDK 완벽 호환" />
+  <meta property="og:description" content="API 키·로그인 없이 무료로 한국어 MP3 음성을 생성하는 OpenAI 호환 로컬 TTS API 가이드." />
+  <meta property="og:url" content="https://hjun1052.github.io/modoorouter/free-korean-tts-api/" />
+  <meta property="og:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png?v=2" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="무료 한국어 TTS API — NC 바르코 5종 · OpenAI 호환" />
+  <meta name="twitter:description" content="모두라우터로 OpenAI /v1/audio/speech와 Open WebUI에 무료 한국어 TTS를 연결하세요." />
+  <meta name="twitter:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png?v=2" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "모두라우터", "item": "https://hjun1052.github.io/modoorouter/" },
+          { "@type": "ListItem", "position": 2, "name": "무료 한국어 TTS API", "item": "https://hjun1052.github.io/modoorouter/free-korean-tts-api/" }
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "name": "무료 한국어 NC 바르코 TTS API 1분 설치 및 사용법",
+        "step": [
+          { "@type": "HowToStep", "name": "모두라우터 설치", "text": "curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash" },
+          { "@type": "HowToStep", "name": "로컬 OpenAI 호환 서버 실행", "text": "mor serve --port 8790" },
+          { "@type": "HowToStep", "name": "OpenAI SDK 또는 CLI로 MP3 생성", "text": "mor tts \"안녕하세요\" -v mina -o hello.mp3" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "무료 한국어 TTS API는 로그인이나 카드 등록이 필요한가요?",
+            "acceptedAnswer": { "@type": "Answer", "text": "아니요. 모두라우터의 한국어 TTS는 다음 이음큐브에 내장된 NC 바르코(Varco) 음성 합성 엔드포인트를 연결하므로 로그인, API 키, 카드 등록 없이 바로 무료로 MP3를 생성할 수 있습니다." }
+          },
+          {
+            "@type": "Question",
+            "name": "긴 한국어 문장도 한 번에 MP3로 변환되나요?",
+            "acceptedAnswer": { "@type": "Answer", "text": "네. 모두라우터가 문장 경계 기준으로 UTF-8 바이트 길이를 자동 분할해 순차 합성한 뒤 하나의 MP3 파일로 자연스럽게 이어 붙여 반환합니다." }
+          },
+          {
+            "@type": "Question",
+            "name": "OpenAI의 alloy, nova 같은 기본 보이스 이름을 그대로 써도 되나요?",
+            "acceptedAnswer": { "@type": "Answer", "text": "네. alloy, nova, shimmer, echo, onyx 같은 OpenAI 기본 voice 이름을 그대로 보내면 NC 바르코 한국어 목소리 5종으로 자동 매핑됩니다." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="../">
+      <svg width="28" height="25" viewBox="16 20 96 86" fill="none" aria-hidden="true" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+        <defs>
+          <linearGradient id="l1" x1="30" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#6366F1"/></linearGradient>
+          <linearGradient id="l2" x1="64" y1="48" x2="64" y2="96" gradientUnits="userSpaceOnUse"><stop stop-color="#A855F7"/><stop offset="1" stop-color="#FB7185"/></linearGradient>
+          <linearGradient id="l3" x1="98" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#FACC15"/><stop offset="1" stop-color="#FB7185"/></linearGradient>
+        </defs>
+        <path d="M30 92V46c0-9 10-13 17-7l17 16" stroke="url(#l1)"/>
+        <path d="M98 92V46c0-9-10-13-17-7L64 55" stroke="url(#l3)"/>
+        <path d="M64 55v39" stroke="url(#l2)"/>
+      </svg>
+      모두라우터
+    </a>
+    <nav aria-label="주 메뉴">
+      <a class="sec" href="../">홈</a>
+      <a class="sec" href="../compare/">3사 비교</a>
+      <a class="sec" href="../openai-api-guide/">OpenAI API</a>
+      <a href="https://github.com/hjun1052/modoorouter">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="wrap" style="padding-top:48px">
+      <h1>무료 한국어 TTS API<br />(NC 바르코 5종 · OpenAI 호환)</h1>
+      <p class="lead">카드 등록이나 유료 API 키 없이 자연스러운 한국어 MP3 음성을 만들 수 있습니다. 모두라우터(ModooRouter)는 다음 이음큐브의 NC 바르코(Varco) 음성을 표준 <code>POST /v1/audio/speech</code> API와 터미널 CLI, 로컬 웹 스튜디오로 제공합니다.</p>
+
+      <div class="install" style="max-width:680px" data-tabs>
+        <div class="tabs"><button type="button" aria-pressed="true">macOS, Linux</button><button type="button" aria-pressed="false">Windows</button></div>
+        <div data-pane><div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code>curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash</code></pre></div></div>
+        <div data-pane><div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code>irm https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.ps1 | iex</code></pre></div></div>
+      </div>
+      <p class="note">외부 패키지 없이 Python 3.9+ 표준 라이브러리만으로 동작합니다. 로그인도 필요 없습니다.</p>
+    </section>
+
+    <section class="wrap" id="voices">
+      <h2>지원하는 한국어 보이스 5종</h2>
+      <p class="lead">OpenAI SDK의 기본 보이스 이름(<code>alloy</code>, <code>nova</code> 등)을 그대로 보내도 대응되는 한국어 목소리로 자동 연결됩니다.</p>
+      <div class="table" tabindex="0" role="region" aria-label="무료 한국어 TTS 보이스 목록">
+        <table>
+          <thead><tr><th scope="col">보이스 ID</th><th scope="col">이름</th><th scope="col">톤 · 특징</th><th scope="col">OpenAI 호환 별칭</th><th scope="col">속도 조절</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>mina</code></th><td>미나</td><td>청년 여성 · 부드러운 톤 (기본값)</td><td><code>alloy</code>, <code>nova</code></td><td>0.5 ~ 2.0배</td></tr>
+            <tr><th scope="row"><code>marceline</code></th><td>마르셀린</td><td>청년 여성 · 차분하고 또렷한 톤</td><td><code>shimmer</code></td><td>0.5 ~ 2.0배</td></tr>
+            <tr><th scope="row"><code>leila</code></th><td>레일라</td><td>중년 여성 · 안정적이고 차분한 톤</td><td><code>fable</code></td><td>0.5 ~ 2.0배</td></tr>
+            <tr><th scope="row"><code>lucas</code></th><td>루카스</td><td>청년 남성 · 부드러운 뉴스/브리핑 톤</td><td><code>echo</code></td><td>0.5 ~ 2.0배</td></tr>
+            <tr><th scope="row"><code>mathias</code></th><td>마티아스</td><td>중년 남성 · 묵직하고 편안한 톤</td><td><code>onyx</code></td><td>0.5 ~ 2.0배</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrap use" id="use" data-tabs>
+      <h2>코드 · Open WebUI · 터미널 연동</h2>
+      <div class="tabs">
+        <button type="button" aria-pressed="true">OpenAI Python SDK</button>
+        <button type="button" aria-pressed="false">Open WebUI 음성 설정</button>
+        <button type="button" aria-pressed="false">cURL</button>
+        <button type="button" aria-pressed="false">터미널 CLI</button>
+      </div>
+      <div class="pane">
+        <div><h3>기존 OpenAI TTS 코드 그대로</h3><p><code>mor serve</code> 실행 후 <code>base_url</code>만 <code>http://127.0.0.1:8790/v1</code>로 바꾸면 됩니다. 긴 문장도 자동 분할 후 하나의 MP3로 합쳐집니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code>from openai import OpenAI
+
+client = OpenAI(
+    base_url="http://127.0.0.1:8790/v1",
+    api_key="mor",
+)
+
+speech = client.audio.speech.create(
+    model="tts-1",
+    voice="mina",
+    speed=1.0,
+    input="안녕하세요. 모두라우터 무료 한국어 음성 합성 API입니다.",
+)
+speech.stream_to_file("hello.mp3")</code></pre></div>
+      </div>
+      <div class="pane">
+        <div><h3>Open WebUI 한국어 읽어주기</h3><p>Open WebUI 관리자 설정의 Audio → Text-to-Speech에서 OpenAI 엔진 주소를 로컬 게이트웨이로 지정하면 답변을 무료 한국어 음성으로 들을 수 있습니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># Open WebUI -> Admin Settings -> Audio -> Text-to-Speech
+Text-to-Speech Engine : OpenAI
+API Base URL          : http://127.0.0.1:8790/v1
+API Key               : mor
+TTS Model             : tts-1
+TTS Voice             : mina   (mina | marceline | leila | lucas | mathias)</code></pre></div>
+      </div>
+      <div class="pane">
+        <div><h3>HTTP API 직접 호출</h3><p>별도 SDK 없이 cURL, Node.js, Go 등 어떤 언어에서도 바로 MP3 바이너리를 받을 수 있습니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code>curl -X POST http://127.0.0.1:8790/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "tts-1",
+    "voice": "lucas",
+    "speed": 1.1,
+    "input": "오늘의 주요 IT 뉴스 브리핑을 시작합니다."
+  }' \
+  --output briefing.mp3</code></pre></div>
+      </div>
+      <div class="pane">
+        <div><h3>터미널에서 즉시 저장·재생</h3><p><code>--play</code> 옵션을 붙이면 생성 즉시 스피커로 재생합니다. 브라우저 대시보드(<code>http://127.0.0.1:8790/#speech</code>)에서도 클릭만으로 만들 수 있습니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># 기본 보이스(mina)로 저장 및 즉시 재생
+mor tts "안녕하세요, 반갑습니다." -o hello.mp3 --play
+
+# 속도 1.15배 + 남성 보이스(lucas)
+mor tts "오늘 회의 일정을 알려드립니다." -v lucas --speed 1.15 -o brief.mp3</code></pre></div>
+      </div>
+    </section>
+
+    <section class="wrap faq" id="faq">
+      <h2>자주 묻는 질문</h2>
+      <div>
+        <details open><summary>진짜 무료이고 로그인이 필요 없나요?</summary><p>네. 다음 이음큐브에 내장된 NC 바르코(Varco) 음성 합성을 호출하며, 로그인이나 카드 등록 없이 바로 무료로 MP3를 생성합니다.</p></details>
+        <details><summary>글자 수 제한이 있나요?</summary><p>긴 글이 들어와도 모두라우터가 문장 경계로 자동 분할해 합성한 뒤 하나의 MP3 파일로 자연스럽게 이어 붙입니다.</p></details>
+        <details><summary>채팅 API도 같이 쓸 수 있나요?</summary><p>네. 같은 <code>http://127.0.0.1:8790/v1</code> 주소로 SKT 에이닷올·다음 이음큐브·카카오 톡톡박사 채팅 API까지 함께 씁니다. 자세한 연동법은 <a href="../openai-api-guide/">OpenAI API 연동 가이드</a>를 참고하세요.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>모두라우터는 MIT 라이선스로 공개한 비공식 오픈소스 프로젝트입니다.</p>
+      <ul>
+        <li><a href="../">모두라우터 홈</a></li>
+        <li><a href="../compare/">모두의 AI 3사 비교</a></li>
+        <li><a href="../openai-api-guide/">OpenAI API 가이드</a></li>
+        <li><a href="https://hjun1052.github.io/eeumcube-cli/">이음큐브 CLI</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll('[data-tabs]').forEach(root => {
+      const tabs = [...root.querySelectorAll('.tabs button')];
+      const panes = [...root.querySelectorAll('.pane, [data-pane]')];
+      const pick = n => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', i === n)); panes.forEach((p, i) => { p.hidden = i !== n; }); };
+      tabs.forEach((b, i) => b.addEventListener('click', () => pick(i)));
+      pick(root.id !== 'use' && /Win/.test(navigator.platform) ? 1 : 0);
+    });
+    document.querySelectorAll('.copy').forEach(b => {
+      const label = b.textContent;
+      b.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(b.nextElementSibling.textContent); b.textContent = '복사됨'; } catch (_) { b.textContent = '복사 실패'; }
+        setTimeout(() => { b.textContent = label; }, 1400);
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-VRRGC90MZW"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-VRRGC90MZW');
+  </script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="google-site-verification" content="XGrhtRwms4tTW7HyaE7XHIc2gG5BI-7yCKSFDv74REA" />
+  <meta name="naver-site-verification" content="d50c6046f73990e97232ff403901be86e439bc40" />
+  <title>모두의 AI 3사 비교 — SKT 에이닷올 vs 다음 이음큐브 vs 카카오 톡톡박사 (모두라우터)</title>
+  <meta name="description" content="한국 모두의 AI 3사(SKT 에이닷올, 다음 이음큐브, 카카오 톡톡박사)의 로그인 조건, 무료 한도, 웹 조사, 한국어 TTS, 개인화 기능을 한눈에 비교하고 같은 질문으로 나란히 테스트하는 방법." />
+  <meta name="keywords" content="모두의 AI 비교, 에이닷올 이음큐브 비교, 에이닷올 톡톡박사 비교, 이음큐브 톡톡박사, 모두의 AI 추천, SKT 에이닷올, 다음 이음큐브, 카카오 톡톡박사, 모두라우터" />
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />
+  <link rel="canonical" href="https://hjun1052.github.io/modoorouter/compare/" />
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg?v=3" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32x32.png?v=3" />
+  <link rel="shortcut icon" href="../favicon.ico?v=3" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../assets/apple-touch-icon.png?v=3" />
+  <link rel="stylesheet" href="../assets/style.css?v=4" />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:site_name" content="모두라우터 (ModooRouter)" />
+  <meta property="og:title" content="모두의 AI 3사 비교 — SKT 에이닷올 vs 다음 이음큐브 vs 카카오 톡톡박사" />
+  <meta property="og:description" content="로그인 조건, 무료 한도, 조사 깊이, 무료 TTS, 개인화 메모리 비교표와 3사 동시 병렬 비교 방법." />
+  <meta property="og:url" content="https://hjun1052.github.io/modoorouter/compare/" />
+  <meta property="og:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png?v=2" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="모두의 AI 3사 비교 — 에이닷올 vs 이음큐브 vs 톡톡박사" />
+  <meta name="twitter:description" content="한국 모두의 AI 3사 기능 비교표 및 실시간 병렬 비교 가이드." />
+  <meta name="twitter:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png?v=2" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "모두라우터", "item": "https://hjun1052.github.io/modoorouter/" },
+          { "@type": "ListItem", "position": 2, "name": "모두의 AI 3사 비교", "item": "https://hjun1052.github.io/modoorouter/compare/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "에이닷올, 이음큐브, 톡톡박사 중 로그인 없이 제일 편한 곳은 어디인가요?",
+            "acceptedAnswer": { "@type": "Answer", "text": "일상 대화와 빠른 웹 검색은 익명 세션이 안정적인 SKT 에이닷올이 가장 편합니다. 무료 한국어 TTS와 실시간 트렌드는 다음 이음큐브가 로그인 없이 바로 됩니다." }
+          },
+          {
+            "@type": "Question",
+            "name": "3개 AI 답변을 한 번에 비교해 볼 수 있나요?",
+            "acceptedAnswer": { "@type": "Answer", "text": "네. 모두라우터를 설치하고 mor compare \"질문\" 명령을 실행하거나 로컬 웹 대시보드(http://127.0.0.1:8790/#compare)에서 3사 답변을 실시간 병렬 스트리밍으로 나란히 비교할 수 있습니다." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="../">
+      <svg width="28" height="25" viewBox="16 20 96 86" fill="none" aria-hidden="true" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+        <defs>
+          <linearGradient id="l1" x1="30" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#6366F1"/></linearGradient>
+          <linearGradient id="l2" x1="64" y1="48" x2="64" y2="96" gradientUnits="userSpaceOnUse"><stop stop-color="#A855F7"/><stop offset="1" stop-color="#FB7185"/></linearGradient>
+          <linearGradient id="l3" x1="98" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#FACC15"/><stop offset="1" stop-color="#FB7185"/></linearGradient>
+        </defs>
+        <path d="M30 92V46c0-9 10-13 17-7l17 16" stroke="url(#l1)"/>
+        <path d="M98 92V46c0-9-10-13-17-7L64 55" stroke="url(#l3)"/>
+        <path d="M64 55v39" stroke="url(#l2)"/>
+      </svg>
+      모두라우터
+    </a>
+    <nav aria-label="주 메뉴">
+      <a class="sec" href="../">홈</a>
+      <a class="sec" href="../free-korean-tts-api/">무료 TTS API</a>
+      <a class="sec" href="../openai-api-guide/">OpenAI API</a>
+      <a href="https://github.com/hjun1052/modoorouter">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="wrap" style="padding-top:48px">
+      <h1>모두의 AI 3사 한눈에 비교<br />에이닷올 · 이음큐브 · 톡톡박사</h1>
+      <p class="lead">SKT 에이닷올(<code>all.adot.ai</code>), 다음 이음큐브(<code>eeumcube.daum.net</code>), 카카오 톡톡박사(<code>ai4all.kakao.com</code>)는 각자 잘하는 영역과 무료 조건이 다릅니다. 용도별 차이점을 정리하고, 같은 질문으로 3사를 동시에 비교하는 방법을 안내합니다.</p>
+    </section>
+
+    <section class="wrap" style="padding-top:40px">
+      <h2>기능 · 한도 비교표</h2>
+      <div class="table" tabindex="0" role="region" aria-label="모두의 AI 3사 비교표">
+        <table>
+          <thead><tr><th scope="col">항목</th><th scope="col">SKT 에이닷올</th><th scope="col">다음 이음큐브</th><th scope="col">카카오 톡톡박사</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">무로그인 대화</th><td>가능 (익명 세션 안정적)</td><td>가능 (익명 5회, 로그인 시 해제)</td><td>불가 (카카오 로그인 필요)</td></tr>
+            <tr><th scope="row">핵심 강점</th><td>빠른 일상 대화 · 웹 검색 · AI 노트/통화</td><td>4단계 깊이 조사(<code>speed</code>~<code>quality</code>) · 출처 링크</td><td>개인화 메모리 · 예약 브리핑 · 비서형 대화</td></tr>
+            <tr><th scope="row">무료 한국어 TTS</th><td>미지원</td><td>지원 (NC 바르코 5종 · 무로그인 무료)</td><td>미지원</td></tr>
+            <tr><th scope="row">실시간 트렌드</th><td>웹 검색 연동</td><td>다음 실시간 인기 검색어 전용 API</td><td>대화형 조회</td></tr>
+            <tr><th scope="row">모두라우터 모델 ID</th><td><code>skt/adot-all</code></td><td><code>daum/eeumcube</code><code>daum/eeumcube:quality</code></td><td><code>kakao/talktalk</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrap">
+      <h2>상황별 추천 조합</h2>
+      <div class="table" tabindex="0" role="region" aria-label="상황별 추천 모델">
+        <table>
+          <thead><tr><th scope="col">상황</th><th scope="col">추천 모델</th><th scope="col">이유</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">평소 기본값 (끊김 없이)</th><td><code>mor/auto</code></td><td>에이닷올 우선 시도 후 한도·오류 시 이음큐브·톡톡박사로 자동 전환</td></tr>
+            <tr><th scope="row">최신 이슈 · 출처 있는 리서치</th><td><code>mor/auto:deep</code> (<code>daum/eeumcube:quality</code>)</td><td>이음큐브 깊은 조사 모드로 여러 뉴스/문서 출처를 교차 정리</td></tr>
+            <tr><th scope="row">가장 빠른 첫 응답</th><td><code>mor/auto:race</code></td><td>가용한 AI에 동시에 묻고 가장 먼저 끝난 답을 반환</td></tr>
+            <tr><th scope="row">답변 품질 직접 비교</th><td><code>mor compare</code> / 대시보드 <code>#compare</code></td><td>3사에 같은 질문을 보내 실시간 병렬 스트리밍으로 나란히 비교</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrap use" id="use" data-tabs>
+      <h2>같은 질문으로 3사 직접 비교하기</h2>
+      <div class="tabs">
+        <button type="button" aria-pressed="true">터미널 병렬 비교</button>
+        <button type="button" aria-pressed="false">웹 대시보드 비교</button>
+        <button type="button" aria-pressed="false">HTTP Compare API</button>
+      </div>
+      <div class="pane">
+        <div><h3>터미널에서 한 줄로 비교</h3><p>모두라우터 설치 후 <code>mor compare</code>를 치면 에이닷올·이음큐브·톡톡박사 답변과 응답 시간을 나란히 출력합니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># 설치 (macOS / Linux)
+curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash
+
+# 3사 동시 비교
+mor compare "전세와 월세 장단점을 표로 비교해줘"
+
+# 가장 먼저 끝난 답변만 받기
+mor race "파이썬 비동기 프로그래밍 핵심 3가지"</code></pre></div>
+      </div>
+      <div class="pane">
+        <div><h3>브라우저에서 3열 실시간 스트리밍</h3><p><code>mor dashboard</code>로 로컬 웹 대시보드를 열고 <strong>비교</strong> 탭으로 이동하면 세 모델의 스트리밍 속도와 품질을 실시간으로 비교할 수 있습니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># 로컬 웹 대시보드 열기
+mor dashboard
+
+# 브라우저 주소
+http://127.0.0.1:8790/#compare</code></pre></div>
+      </div>
+      <div class="pane">
+        <div><h3>API로 3사 결과 JSON 받기</h3><p>자체 벤치마크나 평가 스크립트에서는 <code>POST /v1/compare</code> 엔드포인트를 바로 호출할 수 있습니다.</p></div>
+        <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code>curl -X POST http://127.0.0.1:8790/v1/compare \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "한국어 RAG 구축 시 주의할 점 3가지"}'</code></pre></div>
+      </div>
+    </section>
+
+    <section class="wrap faq" id="faq">
+      <h2>자주 묻는 질문</h2>
+      <div>
+        <details open><summary>3사를 다 쓰려면 각각 로그인해야 하나요?</summary><p>아니요. 에이닷올 대화와 이음큐브(익명 5회·TTS·트렌드)는 로그인 없이 바로 됩니다. 톡톡박사를 쓰거나 이음큐브 한도를 풀 때만 <code>mor setup</code>으로 브라우저 세션을 연결하면 됩니다.</p></details>
+        <details><summary>자동 폴백 순서를 바꿀 수 있나요?</summary><p>네. 웹 대시보드 상단 <strong>자동 선택 순서</strong> 카드에서 <code>←</code>/<code>→</code> 버튼으로 클릭해 바꾸거나 <code>mor config set fallback_order eeum,adot,talktalk</code>으로 바꿀 수 있습니다.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>모두라우터는 MIT 라이선스로 공개한 비공식 오픈소스 프로젝트입니다.</p>
+      <ul>
+        <li><a href="../">모두라우터 홈</a></li>
+        <li><a href="../free-korean-tts-api/">무료 한국어 TTS API</a></li>
+        <li><a href="../openai-api-guide/">OpenAI API 가이드</a></li>
+        <li><a href="https://github.com/hjun1052/modoorouter">GitHub</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll('[data-tabs]').forEach(root => {
+      const tabs = [...root.querySelectorAll('.tabs button')];
+      const panes = [...root.querySelectorAll('.pane, [data-pane]')];
+      const pick = n => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', i === n)); panes.forEach((p, i) => { p.hidden = i !== n; }); };
+      tabs.forEach((b, i) => b.addEventListener('click', () => pick(i)));
+      pick(0);
+    });
+    document.querySelectorAll('.copy').forEach(b => {
+      const label = b.textContent;
+      b.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(b.nextElementSibling.textContent); b.textContent = '복사됨'; } catch (_) { b.textContent = '복사 실패'; }
+        setTimeout(() => { b.textContent = label; }, 1400);
+      });
+    });
+  </script>
+</body>
+</html>
