@@ -580,6 +580,9 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             self._cors()
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
+            if status >= 400:
+                # The request body may be unread; closing stops it from being parsed as the next request.
+                self.send_header("Connection", "close")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()

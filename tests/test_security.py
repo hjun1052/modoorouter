@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import http.client
 import json
+import socket
 import threading
 import unittest
 from typing import Any, Dict, Optional, Tuple
@@ -197,6 +198,27 @@ class TestApiKeyServer(_GatewayCase):
         self.assertEqual(self.call("GET", "/", headers={"Host": host})[0], 200)
         status, _ = self.call("POST", "/v1/chat/completions", CHAT_BODY, {**JSON, **auth, "Origin": f"http://{host}"})
         self.assertEqual(status, 200)
+
+    def test_error_sent_before_body_is_read_closes_connection(self) -> None:
+        body = CHAT_BODY.encode("utf-8")
+        head = (
+            f"POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n"
+            f"Authorization: Bearer wrong\r\nContent-Type: application/json\r\n"
+            f"Content-Length: {len(body)}\r\nConnection: keep-alive\r\n\r\n"
+        ).encode("ascii")
+        data = b""
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as sock:
+            sock.sendall(head + body)
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                data += chunk
+        resp_head, _, resp_body = data.partition(b"\r\n\r\n")
+        self.assertTrue(resp_head.startswith(b"HTTP/1.1 401"))
+        self.assertIn(b"connection: close", resp_head.lower())
+        length = int(next(ln.split(b":", 1)[1] for ln in resp_head.split(b"\r\n") if ln.lower().startswith(b"content-length:")))
+        self.assertEqual(len(resp_body), length)
 
 
 if __name__ == "__main__":
