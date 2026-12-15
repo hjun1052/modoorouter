@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-VRRGC90MZW"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-VRRGC90MZW');
+  </script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="google-site-verification" content="XGrhtRwms4tTW7HyaE7XHIc2gG5BI-7yCKSFDv74REA" />
+  <meta name="naver-site-verification" content="d50c6046f73990e97232ff403901be86e439bc40" />
+  <title>옴니라우트(OmniRoute) 무료 한국어 AI 연결 가이드 — 모두의 AI 3사 자동 등록 (모두라우터)</title>
+  <meta name="description" content="OmniRoute(옴니라우트)에 한국 무료 AI 3사(SKT 에이닷올·다음 이음큐브·카카오 톡톡박사)를 커스텀 OpenAI 호환 프로바이더로 10초 만에 자동 등록하고 Claude Code·Cursor·Cline 무료 폴백으로 쓰는 방법." />
+  <meta name="keywords" content="옴니라우트, OmniRoute, 옴니라우트 무료 모델, OmniRoute 한국어, OmniRoute 커스텀 프로바이더, OmniRoute custom provider, 모두의 AI, 에이닷올 API, 이음큐브 API, 모두라우터, ModooRouter, Claude Code 무료 폴백" />
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />
+  <link rel="canonical" href="https://hjun1052.github.io/modoorouter/omniroute-guide/" />
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg?v=3" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32x32.png?v=3" />
+  <link rel="shortcut icon" href="../favicon.ico?v=3" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../assets/apple-touch-icon.png?v=3" />
+  <link rel="stylesheet" href="../assets/style.css?v=4" />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:site_name" content="모두라우터 (ModooRouter)" />
+  <meta property="og:title" content="옴니라우트(OmniRoute)에 모두의 AI 무료 프로바이더 자동 등록 가이드" />
+  <meta property="og:description" content="mor omniroute install 한 줄로 OmniRoute(localhost:20128)에 에이닷올·이음큐브·톡톡박사 무료 폴백 노드를 자동 등록하세요." />
+  <meta property="og:url" content="https://hjun1052.github.io/modoorouter/omniroute-guide/" />
+  <meta property="og:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png?v=2" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="옴니라우트(OmniRoute) 무료 한국어 AI 연동 가이드" />
+  <meta name="twitter:description" content="OmniRoute 커스텀 OpenAI 프로바이더로 모두라우터(에이닷올·이음큐브·톡톡박사)를 10초 만에 연결하세요." />
+  <meta name="twitter:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png?v=2" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "모두라우터", "item": "https://hjun1052.github.io/modoorouter/" },
+          { "@type": "ListItem", "position": 2, "name": "옴니라우트 연동 가이드", "item": "https://hjun1052.github.io/modoorouter/omniroute-guide/" }
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "name": "옴니라우트(OmniRoute)에 모두의 AI 3사를 무료 프로바이더로 등록하는 방법",
+        "step": [
+          { "@type": "HowToStep", "name": "모두라우터 설치 및 게이트웨이 실행", "text": "curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash 실행 (OmniRoute가 감지되면 설치 중 자동 등록 여부를 묻습니다)" },
+          { "@type": "HowToStep", "name": "원커맨드 자동 등록", "text": "이미 모두라우터가 설치돼 있다면 mor omniroute install 명령 한 줄로 OmniRoute(:20128)에 ModooRouter 커스텀 프로바이더와 연결을 자동 등록합니다." },
+          { "@type": "HowToStep", "name": "OmniRoute 콤보 및 코딩 도구에서 호출", "text": "OmniRoute 모델 ID로 modoorouter/mor/auto 또는 modoorouter/mor/auto:council 을 지정해 무료 폴백으로 사용합니다." }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="../">
+      <svg width="28" height="25" viewBox="16 20 96 86" fill="none" aria-hidden="true" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+        <defs>
+          <linearGradient id="l1" x1="30" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#6366F1"/></linearGradient>
+          <linearGradient id="l2" x1="64" y1="48" x2="64" y2="96" gradientUnits="userSpaceOnUse"><stop stop-color="#A855F7"/><stop offset="1" stop-color="#FB7185"/></linearGradient>
+          <linearGradient id="l3" x1="98" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#FACC15"/><stop offset="1" stop-color="#FB7185"/></linearGradient>
+        </defs>
+        <path d="M30 92V46c0-9 10-13 17-7l17 16" stroke="url(#l1)"/>
+        <path d="M98 92V46c0-9-10-13-17-7L64 55" stroke="url(#l3)"/>
+        <path d="M64 55v39" stroke="url(#l2)"/>
+      </svg>
+      모두라우터
+    </a>
+    <nav aria-label="주 메뉴">
+      <a class="sec" href="../">홈</a>
+      <a class="sec" href="../openai-api-guide/">OpenAI API</a>
+      <a class="sec" href="../compare/">3사 비교</a>
+      <a class="sec" href="../free-korean-tts-api/">무료 TTS</a>
+      <a href="https://github.com/hjun1052/modoorouter">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="wrap" style="padding-top:48px">
+      <h1>옴니라우트(OmniRoute)에<br />모두의 AI 무료 프로바이더 연결하기</h1>
+      <p class="lead">로컬 AI 게이트웨이 <strong>OmniRoute(<code>localhost:20128</code>)</strong>를 쓰고 있다면, <strong>모두라우터(<code>localhost:8790</code>)</strong>를 커스텀 OpenAI 호환 프로바이더로 붙여 <strong>SKT 에이닷올 · 다음 이음큐브 · 카카오 톡톡박사</strong>를 구독료 ₩0 최후방 폴백 엔진으로 쓸 수 있습니다.</p>
+
+      <div class="card" style="margin-top:28px">
+        <h2>1. 설치 시 자동 감지 &amp; 1줄 자동 등록</h2>
+        <p>모두라우터 설치 스크립트는 로컬 PC에 OmniRoute(<code>:20128</code> 또는 <code>~/.omniroute</code>)가 설치돼 있는지 자동으로 감지해 등록 여부를 물어봅니다. 이미 설치돼 있다면 아래 명령 한 줄로 즉시 등록할 수 있습니다.</p>
+        <pre><code># 1) 모두라우터 로컬 게이트웨이 실행 (상시 서비스 등록 시 생략)
+mor service install
+
+# 2) OmniRoute 감지 상태 확인 및 원커맨드 자동 등록
+mor omniroute status
+mor omniroute install</code></pre>
+        <p style="margin-top:10px;opacity:.85">OmniRoute 대시보드에 관리 토큰 인증을 켜 둔 경우 <code>mor omniroute install --token &lt;OMNIROUTE_API_KEY&gt;</code> 로 실행하면 됩니다.</p>
+      </div>
+
+      <div class="card" style="margin-top:20px">
+        <h2>2. OmniRoute 대시보드에서 수동 등록할 때</h2>
+        <p><code>http://localhost:20128/dashboard/providers</code> → <strong>Add Provider → OpenAI Compatible</strong>에서 아래 4개 값만 입력하면 끝납니다.</p>
+        <table>
+          <thead>
+            <tr><th>항목</th><th>입력 값</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Name</strong></td><td><code>ModooRouter (모두의 AI)</code></td></tr>
+            <tr><td><strong>Prefix</strong></td><td><code>modoorouter</code></td></tr>
+            <tr><td><strong>Base URL</strong></td><td><code>http://127.0.0.1:8790/v1</code></td></tr>
+            <tr><td><strong>API Key</strong></td><td><code>modoorouter-local</code> (별도 키 미설정 시)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-top:20px">
+        <h2>3. OmniRoute에서 바로 쓸 수 있는 무료 한국어 모델 ID</h2>
+        <table>
+          <thead>
+            <tr><th>OmniRoute 모델 ID</th><th>동작 방식</th><th>추천 용도</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>modoorouter/mor/auto</code></td><td>에이닷올 → 이음큐브 → 톡톡박사 자동 폴백</td><td>Claude Code · Cursor · Cline 무료 폴백 기본값</td></tr>
+            <tr><td><code>modoorouter/mor/auto:council</code></td><td>가용 프로바이더 병렬 답변 후 교차검증 통합</td><td>리서치 · 문서 검토 · 한국어 팩트체크</td></tr>
+            <tr><td><code>modoorouter/adot-all</code></td><td>SKT 에이닷올 단독 호출 (무로그인 안정)</td><td>빠른 한국어 질의응답 · 요약</td></tr>
+            <tr><td><code>modoorouter/eeumcube-quality</code></td><td>다음 이음큐브 깊은 조사 모드 + 출처 링크</td><td>웹 검색 기반 최신 정보 조사</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-top:20px">
+        <h2>4. 추천 활용법: OmniRoute Combo 최후방 무료 안전망</h2>
+        <p>OmniRoute의 <strong>Combos</strong>에서 유료/무료 티어(Claude, Gemini, OpenAI 등) 뒤에 <code>modoorouter/mor/auto</code>를 마지막 폴백으로 넣어두면, 모든 해외 API가 <code>429 Rate Limit</code>에 걸려도 작업이 끊기지 않고 로컬 <strong>모두의 AI 3사</strong>가 자동으로 이어받습니다.</p>
+      </div>
+
+      <p style="margin-top:28px">
+        <a class="btn" href="../">← 모두라우터 홈으로</a>
+        <a class="btn sec" href="../openai-api-guide/" style="margin-left:8px">OpenAI API 연동 가이드</a>
+      </p>
+    </section>
+  </main>
+</body>
+</html>

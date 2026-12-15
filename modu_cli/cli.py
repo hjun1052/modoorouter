@@ -18,6 +18,7 @@ from typing import Any, List, Optional, Sequence
 from . import __version__
 from .cdp_auth import detect_chromium_browsers, fetch_cdp_cookies, launch_chromium_cdp, open_cdp_tab
 from .mcp_server import ModuMCPServer, install_mcp_clients, mcp_clients_status, uninstall_mcp_clients
+from .omniroute import DEFAULT_MODOO_BASE_URL, detect_omniroute, register_omniroute
 from .providers import (
     DEFAULT_USER_CONFIG,
     MODEL_CATALOG,
@@ -62,6 +63,7 @@ SUBCOMMANDS = {
     "serve",
     "service",
     "mcp",
+    "omniroute",
 }
 
 PROVIDER_LABELS = {
@@ -1090,6 +1092,57 @@ def _handle_mcp(rest: List[str]) -> int:
     return ModuMCPServer().serve_stdio()
 
 
+def _handle_omniroute(rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="mor omniroute")
+    p.add_argument("action", nargs="?", default="status", choices=["status", "install"])
+    p.add_argument("--url", default=None, help="OmniRoute 주소 (기본: http://127.0.0.1:20128)")
+    p.add_argument("--modoo-url", default=DEFAULT_MODOO_BASE_URL, help="ModooRouter OpenAI Base URL")
+    p.add_argument("--token", default=None, help="OmniRoute 관리 API 키/토큰 (인증 활성 시)")
+    p.add_argument("--check-unregistered", action="store_true", help="OmniRoute 감지 및 미등록 시에만 0 반환")
+    p.add_argument("--json", dest="as_json", action="store_true")
+    ns = p.parse_args(rest)
+
+    if ns.action == "status":
+        info = detect_omniroute(ns.url, modoo_base_url=ns.modoo_url, token=ns.token)
+        if ns.check_unregistered:
+            return 0 if (info["detected"] and not info["registered"]) else 1
+        if ns.as_json:
+            print(json.dumps(info, ensure_ascii=False, indent=2))
+            return 0
+        if not info["detected"]:
+            print("OmniRoute가 감지되지 않았습니다. (실행 중이 아니고 ~/.omniroute 도 없음)")
+            return 0
+        state = "실행 중" if info["running"] else "설치됨 (중지 상태)"
+        reg = f"등록됨 ({info['node_id']})" if info["registered"] else "미등록"
+        print(f"OmniRoute 상태 : {state} ({info['base_url']})")
+        if info["data_dir"]:
+            print(f"데이터 경로    : {info['data_dir']}")
+        print(f"ModooRouter    : {reg}")
+        if not info["registered"]:
+            print("\n등록하려면: mor omniroute install")
+        return 0
+
+    cfg = load_user_config()
+    local_key = str(cfg.get("api_key") or "").strip() or None
+    res = register_omniroute(
+        ns.url,
+        modoo_base_url=ns.modoo_url,
+        modoo_api_key=local_key,
+        token=ns.token,
+    )
+    if ns.as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    if not res.get("ok"):
+        print(f"오류: {res.get('message')}", file=sys.stderr)
+        return 1
+    print(f"✓ OmniRoute({res['omniroute_url']})에 ModooRouter 등록 완료!")
+    print(f"  - 노드 ID   : {res['node_id']}")
+    print(f"  - 모델 예시 : {res['example_model']} (또는 modoorouter/mor/auto:council, modoorouter/adot-all)")
+    print(f"  - 대시보드  : {res['omniroute_url']}/dashboard/providers")
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     try:
@@ -1141,6 +1194,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return _handle_service(rest)
             if sub == "mcp":
                 return _handle_mcp(rest)
+            if sub == "omniroute":
+                return _handle_omniroute(rest)
             if sub == "chat":
                 p = argparse.ArgumentParser(prog="modu chat")
                 p.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "talktalk", "toktok"], default="auto")

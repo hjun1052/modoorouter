@@ -68,6 +68,17 @@ if [ -z "${CI:-}" ] && [ -z "${MODU_NONINTERACTIVE:-}" ] && [ -r /dev/tty ] && [
       ;;
   esac
 
+  if "$BIN_DIR/mor" omniroute status --check-unregistered >/dev/null 2>&1; then
+    echo ""
+    printf "⚡ OmniRoute가 감지되었습니다! ModooRouter를 무료 한국어 AI 프로바이더로 자동 등록할까요? [Y/n]: " >/dev/tty
+    read -r ans_omni </dev/tty || ans_omni="n"
+    case "${ans_omni:-y}" in
+      [Yy]*)
+        "$BIN_DIR/mor" omniroute install || true
+        ;;
+    esac
+  fi
+
   if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
     if ! gh api /user/starred/hjun1052/modoorouter >/dev/null 2>&1; then
       echo ""

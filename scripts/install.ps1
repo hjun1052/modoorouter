@@ -61,6 +61,13 @@ if (-not $env:CI -and -not $env:MODU_NONINTERACTIVE) {
   if ($a3 -match "^[Yy]") {
     & (Join-Path $BinDir "mor.cmd") mcp install
   }
+  & (Join-Path $BinDir "mor.cmd") omniroute status --check-unregistered *>$null
+  if ($LASTEXITCODE -eq 0) {
+    $aOmni = Read-Host "`nOmniRoute detected! Register ModooRouter as a free Korean AI provider? [Y/n]"
+    if ([string]::IsNullOrWhiteSpace($aOmni) -or $aOmni -match "^[Yy]") {
+      & (Join-Path $BinDir "mor.cmd") omniroute install
+    }
+  }
   if (Get-Command gh -ErrorAction SilentlyContinue) {
     gh auth status *>$null
     if ($LASTEXITCODE -eq 0) {
