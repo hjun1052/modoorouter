@@ -295,6 +295,91 @@ class TestUnifiedGatewayAndMCP(unittest.TestCase):
                 self.assertEqual(uninstall_mcp_clients(["cursor"])[0][1], "removed")
                 self.assertFalse(mcp_clients_status()[0][1])
 
+    def test_tool_calling_prefix_multiturn_fallback_order_and_activity(self) -> None:
+        # 1. OpenAI Tool Calling (non-streaming + streaming)
+        tool_spec = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "get_weather",
+                    "description": "Get city weather",
+                    "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]},
+                },
+            }
+        ]
+        self.router.adot.chat = mock.MagicMock(
+            return_value=ChatResponse(
+                provider="adot",
+                text='<tool_call>{"name": "get_weather", "arguments": {"city": "Seoul"}}</tool_call>',
+                conversation_id="conv-tool-1",
+                latency_ms=42,
+            )
+        )
+        st, _, d = self._post(
+            "/v1/chat/completions",
+            {"model": "skt/adot-all", "messages": [{"role": "user", "content": "서울 날씨"}], "tools": tool_spec},
+        )
+        self.assertEqual(st, 200)
+        self.assertEqual(d["choices"][0]["finish_reason"], "tool_calls")
+        tcs = d["choices"][0]["message"]["tool_calls"]
+        self.assertEqual(len(tcs), 1)
+        self.assertEqual(tcs[0]["function"]["name"], "get_weather")
+        self.assertEqual(json.loads(tcs[0]["function"]["arguments"]), {"city": "Seoul"})
+
+        # Streaming tool call emits OpenAI tool_calls delta + finish_reason=tool_calls
+        req_s = urllib.request.Request(
+            self._url("/v1/chat/completions"),
+            data=json.dumps(
+                {"model": "skt/adot-all", "stream": True, "messages": [{"role": "user", "content": "서울 날씨"}], "tools": tool_spec}
+            ).encode("utf-8"),
+            headers={"Authorization": "Bearer k", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_s) as r:
+            sse_body = r.read().decode("utf-8")
+        self.assertIn('"tool_calls"', sse_body)
+        self.assertIn('"get_weather"', sse_body)
+        self.assertIn('"finish_reason": "tool_calls"', sse_body)
+
+        # 2. Automatic prefix-hash native multi-turn session reuse
+        seen_cids = []
+
+        def fake_adot(prompt, conversation_id=None, mode="auto", on_delta=None, on_status=None):
+            seen_cids.append((conversation_id, prompt))
+            return ChatResponse(provider="adot", text=f"응답:{len(seen_cids)}", conversation_id="cid-native-1", latency_ms=20)
+
+        self.router.adot.chat = fake_adot
+        _, h1, _ = self._post("/v1/chat/completions", {"model": "skt/adot-all", "messages": [{"role": "user", "content": "첫 질문"}]})
+        self.assertEqual(h1.get("X-Modu-Session-Reused"), "false")
+        _, h2, _ = self._post(
+            "/v1/chat/completions",
+            {
+                "model": "skt/adot-all",
+                "messages": [
+                    {"role": "user", "content": "첫 질문"},
+                    {"role": "assistant", "content": "응답:1"},
+                    {"role": "user", "content": "두번째 질문"},
+                ],
+            },
+        )
+        self.assertEqual(h2.get("X-Modu-Session-Reused"), "true")
+        self.assertEqual(seen_cids[1][0], "cid-native-1")
+        self.assertEqual(seen_cids[1][1], "두번째 질문")
+
+        # 3. Fallback order persistence API
+        st_o, _, d_o = self._post("/v1/config/fallback-order", {"order": ["eeum", "adot", "talktalk"]})
+        self.assertEqual(st_o, 200)
+        self.assertEqual(d_o["configured_order"], ["eeum", "adot", "talktalk"])
+        self.assertEqual(d_o["fallback_order"][0], "eeum")
+
+        # 4. Activity log endpoint
+        req_a = urllib.request.Request(self._url("/v1/activity?limit=10"), headers={"Authorization": "Bearer k"})
+        with urllib.request.urlopen(req_a) as r:
+            act = json.loads(r.read())["items"]
+        self.assertGreaterEqual(len(act), 4)
+        self.assertTrue(any(it.get("tool_calls", 0) == 1 for it in act))
+        self.assertTrue(any(it.get("session_reused") is True for it in act))
+
 
 class TestDashboard(unittest.TestCase):
     def test_placeholders_are_filled(self) -> None:

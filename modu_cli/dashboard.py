@@ -105,10 +105,27 @@ _PAGE = r"""<!doctype html>
     .route li { padding: 14px 16px 16px; min-width: 0; }
     .route li + li { border-left: 1px solid var(--line); }
     .route li.next { background: var(--tint); }
-    .route .place { display: block; margin-bottom: 8px; font-size: var(--fs-s); color: var(--text-2); }
+    .route .place { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; font-size: var(--fs-s); color: var(--text-2); }
     .route .next .place { color: var(--accent); font-weight: 650; }
+    .route-ctl { display: inline-flex; gap: 4px; }
+    .route-ctl button {
+      min-width: 24px; height: 24px; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px;
+      background: var(--ground); color: var(--text-2); font-size: 12px; line-height: 1; cursor: pointer;
+    }
+    .route-ctl button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .route-ctl button:disabled { opacity: .35; cursor: default; }
     .who { display: flex; align-items: center; gap: 8px; font-weight: 650; }
     .who svg { flex: none; }
+
+    /* Activity log */
+    .act-list { list-style: none; padding: 0; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
+    .act-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 12px 16px; }
+    .act-row + .act-row { border-top: 1px solid var(--line); }
+    .act-row:hover { background: var(--side); }
+    .act-tags { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .act-tag { padding: 2px 7px; border-radius: 999px; background: var(--side); border: 1px solid var(--line); font-size: 12px; color: var(--text-2); white-space: nowrap; }
+    .act-tag.accent { background: var(--tint); border-color: transparent; color: var(--accent); font-weight: 600; }
+    .act-tag.bad { border-color: var(--bad); color: var(--bad); }
 
     /* Model list */
     .models { list-style: none; padding: 0; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
@@ -196,7 +213,7 @@ _PAGE = r"""<!doctype html>
       .side { position: static; height: 53px; padding: 0 16px; justify-content: center; background: var(--ground); border-bottom: 1px solid var(--line); }
       .brand { padding: 0; }
       .side-foot { display: none; }
-      .nav { position: fixed; z-index: 10; inset: auto 0 0; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--ground); border-top: 1px solid var(--line); }
+      .nav { position: fixed; z-index: 10; inset: auto 0 0; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--ground); border-top: 1px solid var(--line); }
       .nav a { min-height: 44px; display: grid; place-items: center; padding: 0; }
       .main { padding: 20px 16px calc(32px + var(--bottom)); }
       .main:has(.view-chat:not([hidden])) { padding-bottom: 0; }
@@ -240,6 +257,7 @@ _PAGE = r"""<!doctype html>
         <a href="#chat">채팅</a>
         <a href="#compare">비교</a>
         <a href="#speech">음성</a>
+        <a href="#activity">활동</a>
         <a href="#connect">연결</a>
       </nav>
       <div class="side-foot small sub">
@@ -318,6 +336,15 @@ _PAGE = r"""<!doctype html>
           <audio id="tts-audio" controls hidden></audio>
           <p style="margin-top:12px"><a id="tts-dl" download="modoorouter.mp3" hidden>MP3 내려받기</a></p>
         </div>
+      </section>
+
+      <section data-view="activity" hidden>
+        <div class="head">
+          <h1>활동</h1>
+          <button class="btn" id="act-refresh" type="button">새로고침</button>
+        </div>
+        <p class="sub" style="margin:-12px 0 18px">이 라우터로 들어온 최근 API 요청 기록입니다. 자동 폴백, 도구 호출, 멀티턴 재사용 여부를 바로 확인할 수 있습니다.</p>
+        <div id="act-root"><p class="sub">기록을 불러오는 중입니다.</p></div>
       </section>
 
       <section data-view="connect" hidden>
@@ -477,6 +504,8 @@ _PAGE = r"""<!doctype html>
     let models = [];
     let stats = {};
     let order = null;
+    let configuredOrder = ['adot', 'eeum', 'talktalk'];
+    let actItems = [];
 
     const provOf = m => ({ skt: 'adot', daum: 'eeum', nc: 'eeum', kakao: 'talktalk' }[m.id.split('/')[0]] || 'auto');
     const isSpeech = m => m.capabilities.includes('tts') && !m.capabilities.includes('chat');
@@ -515,14 +544,69 @@ _PAGE = r"""<!doctype html>
 
     function renderRoute() {
       const live = order || [];
-      const all = [...live, ...Object.keys(PROVIDERS).filter(p => !live.includes(p))];
+      const base = (configuredOrder && configuredOrder.length ? configuredOrder : Object.keys(PROVIDERS));
+      const all = [...base, ...Object.keys(PROVIDERS).filter(p => !base.includes(p))];
       $('route').innerHTML = all.map((p, i) => {
         const s = stats[p] || {};
-        const place = !order ? '확인 중' : i >= live.length ? '자동 선택에서 제외' : i === 0 ? '먼저 시도' : i + 1 + '순위';
+        const liveIdx = live.indexOf(p);
+        const place = !order ? '확인 중' : liveIdx < 0 ? '자동 선택에서 제외' : liveIdx === 0 ? '먼저 시도' : (liveIdx + 1) + '순위';
         const used = s.requests ? `요청 ${s.requests}건${s.avg_latency_ms ? ', 평균 ' + seconds(s.avg_latency_ms) : ''}` : '아직 요청 없음';
-        return `<li class="${order && i === 0 ? 'next' : ''}"><span class="place">${place}</span><div class="who">${icon(p)}${PROVIDERS[p].name}</div><div>${statusHtml(p)}</div><div class="small sub">${used}</div></li>`;
+        return `<li class="${order && liveIdx === 0 ? 'next' : ''}"><div class="place"><span>${place}</span><span class="route-ctl"><button type="button" data-move="${p}" data-dir="-1" title="우선순위 올리기" aria-label="${PROVIDERS[p].name} 우선순위 올리기" ${i === 0 ? 'disabled' : ''}>←</button><button type="button" data-move="${p}" data-dir="1" title="우선순위 내리기" aria-label="${PROVIDERS[p].name} 우선순위 내리기" ${i === all.length - 1 ? 'disabled' : ''}>→</button></span></div><div class="who">${icon(p)}${PROVIDERS[p].name}</div><div>${statusHtml(p)}</div><div class="small sub">${used}</div></li>`;
       }).join('');
     }
+
+    async function moveProvider(prov, dir) {
+      const base = [...(configuredOrder && configuredOrder.length ? configuredOrder : ['adot', 'eeum', 'talktalk'])];
+      const idx = base.indexOf(prov);
+      const next = idx + dir;
+      if (idx < 0 || next < 0 || next >= base.length) return;
+      [base[idx], base[next]] = [base[next], base[idx]];
+      try {
+        const r = await fetch('/v1/config/fallback-order', { method: 'POST', headers: hdrs(), body: JSON.stringify({ order: base }) });
+        if (!r.ok) { notice(await httpError(r)); return; }
+        const d = await r.json();
+        configuredOrder = d.configured_order || base;
+        order = d.fallback_order || order;
+        lastData = '';
+        renderRoute();
+      } catch (e) { notice(failText(e)); }
+    }
+
+    function fmtTime(ts) {
+      if (!ts) return '';
+      const d = new Date(ts * 1000);
+      return d.toLocaleTimeString('ko-KR', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function renderActivity() {
+      const root = $('act-root');
+      if (!actItems.length) {
+        root.innerHTML = '<p class="sub">아직 기록된 API 요청이 없습니다. 채팅, 비교, 음성 또는 외부 앱에서 요청을 보내 보세요.</p>';
+        return;
+      }
+      root.innerHTML = `<ul class="act-list">${actItems.map(it => {
+        const prov = PROVIDERS[it.provider]?.name || it.provider || '-';
+        const tags = [];
+        if (it.status >= 400) tags.push(`<span class="act-tag bad">HTTP ${it.status}</span>`);
+        if (it.fallback_used) tags.push('<span class="act-tag accent">폴백</span>');
+        if (it.tool_calls > 0) tags.push(`<span class="act-tag accent">도구 ${it.tool_calls}</span>`);
+        if (it.session_reused) tags.push('<span class="act-tag">멀티턴</span>');
+        if (it.stream) tags.push('<span class="act-tag">SSE</span>');
+        const preview = it.error ? `<span class="bad">${esc(it.error)}</span>` : `<span class="sub">${esc(it.prompt_preview || it.endpoint)}</span>`;
+        return `<li class="act-row"><span class="small sub" style="font-family:var(--mono)">${fmtTime(it.ts)}</span><div style="min-width:0"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong class="small" style="font-family:var(--mono)">${esc(it.model)}</strong><span class="small sub">→ ${esc(prov)}</span><span class="act-tags">${tags.join('')}</span></div><div class="small" style="margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${preview}</div></div><span class="time">${seconds(it.latency_ms)}</span></li>`;
+      }).join('')}</ul>`;
+    }
+
+    async function refreshActivity() {
+      try {
+        const r = await fetch('/v1/activity?limit=50', { headers: hdrs() });
+        if (!r.ok) return;
+        const d = await r.json();
+        actItems = d.items || [];
+        renderActivity();
+      } catch (_) {}
+    }
+    $('act-refresh').addEventListener('click', refreshActivity);
 
     let lastList = '';
     function renderModels() {
@@ -596,6 +680,8 @@ _PAGE = r"""<!doctype html>
     }
 
     document.addEventListener('click', async e => {
+      const mv = e.target.closest('[data-move]');
+      if (mv) { moveProvider(mv.dataset.move, Number(mv.dataset.dir)); return; }
       const b = e.target.closest('[data-copy]');
       if (!b || b.dataset.busy) return;
       const label = b.innerHTML;
@@ -612,13 +698,14 @@ _PAGE = r"""<!doctype html>
       const cut = hash.indexOf('/');
       const name = cut < 0 ? hash : hash.slice(0, cut);
       const arg = cut < 0 ? '' : hash.slice(cut + 1);
-      const view = name === 'model' ? 'detail' : ['chat', 'compare', 'speech', 'connect'].includes(name) ? name : 'models';
+      const view = name === 'model' ? 'detail' : ['chat', 'compare', 'speech', 'activity', 'connect'].includes(name) ? name : 'models';
       document.querySelectorAll('[data-view]').forEach(v => { v.hidden = v.dataset.view !== view; });
       document.querySelectorAll('.nav a').forEach(a => {
         if (a.hash === '#' + (view === 'detail' ? 'models' : view)) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');
       });
       if (view === 'detail') renderDetail(arg);
+      if (view === 'activity') refreshActivity();
       if (view === 'chat' && [...$('chat-model').options].some(o => o.value === arg)) $('chat-model').value = arg;
       if (view === 'chat' && matchMedia('(hover: hover)').matches) $('chat-input').focus();
       scrollTo(0, 0);
@@ -661,12 +748,13 @@ _PAGE = r"""<!doctype html>
         if (!rs.ok || !rm.ok) throw new Error();
         const data = [await rs.json(), await rm.json()];
         notice('');
-        const key = JSON.stringify([data[0].providers, data[0].fallback_order, data[1].data.map(m => [m.id, m.status])]);
+        const key = JSON.stringify([data[0].providers, data[0].fallback_order, data[0].configured_order, data[1].data.map(m => [m.id, m.status])]);
         if (key === lastData) return;  // unchanged: keep focus and selection in the list
         lastData = key;
         const first = !models.length;
         stats = data[0].providers;
         order = data[0].fallback_order;
+        if (Array.isArray(data[0].configured_order) && data[0].configured_order.length) configuredOrder = data[0].configured_order;
         models = data[1].data.filter(m => m.name).map(m => {
           const [label, summary] = COPY[m.id] || [m.name, m.description];
           return { ...m, label, summary };
@@ -675,6 +763,7 @@ _PAGE = r"""<!doctype html>
         renderModels();
         if (first) { renderModelSelect(); route(); }
         if (!cmpAbort && !cmpDone) resetCompare();
+        if (!$('act-root').closest('[data-view]').hidden) refreshActivity();
       } catch (_) {
         notice('라우터에 연결할 수 없습니다. 터미널에서 <code>mor serve</code>가 실행 중인지 확인하세요.');
       }

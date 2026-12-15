@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import shutil
 import threading
 import time
 import urllib.parse
 import uuid
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Deque, Dict, List, Optional, Sequence, Tuple
 
 from . import __version__
 from .dashboard import render_dashboard_html
@@ -25,12 +27,15 @@ from .providers import (
     extract_cookie_from_curl,
     load_user_config,
     resolve_model_spec,
+    save_user_config,
 )
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8790
 MAX_BODY_BYTES = 16 * 1024 * 1024
 MAX_SESSIONS = 500
+MAX_ACTIVITY = 100
+_TOOL_CALL_TAG_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
 
 # Keep legacy model IDs listed alongside OpenRouter-style canonical IDs for full client compatibility
 LEGACY_MODEL_IDS: List[Tuple[str, str]] = [
@@ -83,24 +88,169 @@ def _apply_stop(text: str, stop: Any) -> Tuple[str, str]:
     return text[:cut], "stop"
 
 
+def _normalize_tools(raw_tools: Any) -> List[Dict[str, Any]]:
+    """Normalize OpenAI `tools` (or legacy `functions`) into [{name, description, parameters}]."""
+    if not isinstance(raw_tools, list):
+        return []
+    out: List[Dict[str, Any]] = []
+    for item in raw_tools:
+        if not isinstance(item, dict):
+            continue
+        fn = item.get("function") if item.get("type") == "function" and isinstance(item.get("function"), dict) else item
+        name = str(fn.get("name") or "").strip()
+        if not name:
+            continue
+        out.append(
+            {
+                "name": name,
+                "description": str(fn.get("description") or "").strip(),
+                "parameters": fn.get("parameters") if isinstance(fn.get("parameters"), dict) else {"type": "object", "properties": {}},
+            }
+        )
+    return out
+
+
+def _build_tool_instructions(tools: List[Dict[str, Any]], tool_choice: Any = None) -> str:
+    if not tools or tool_choice == "none":
+        return ""
+    lines = [
+        "[사용 가능한 도구 목록]",
+        "도구를 호출해야 할 때는 다른 설명 없이 반드시 아래 형식의 XML 태그만 출력하세요. 여러 도구를 호출할 때는 태그를 여러 번 출력하세요.",
+        '<tool_call>{"name": "도구이름", "arguments": {"인자": "값"}}</tool_call>',
+        "도구가 필요 없는 일반 답변이면 평소처럼 자연어로 답하세요.",
+    ]
+    if isinstance(tool_choice, dict):
+        forced = (tool_choice.get("function") or {}).get("name") or tool_choice.get("name")
+        if forced:
+            lines.append(f"중요: 이번 응답에서는 반드시 `{forced}` 도구를 <tool_call> 형식으로 호출하세요.")
+    elif tool_choice == "required":
+        lines.append("중요: 이번 응답에서는 반드시 위 도구 중 하나 이상을 <tool_call> 형식으로 호출하세요.")
+    lines.append("")
+    for t in tools:
+        schema = json.dumps(t["parameters"], ensure_ascii=False, separators=(",", ":"))
+        desc = f" - {t['description']}" if t["description"] else ""
+        lines.append(f"- {t['name']}{desc}\n  parameters: {schema}")
+    return "\n".join(lines)
+
+
+def _parse_tool_calls(text: str, allowed_names: Sequence[str]) -> Tuple[str, List[Dict[str, Any]]]:
+    """Extract OpenAI-format tool_calls from model output; returns (remaining_text, tool_calls)."""
+    if not text or not allowed_names:
+        return text, []
+    allowed = set(allowed_names)
+    calls: List[Dict[str, Any]] = []
+
+    def _make_call(obj: Any) -> Optional[Dict[str, Any]]:
+        if not isinstance(obj, dict):
+            return None
+        name = str(obj.get("name") or "").strip()
+        if name not in allowed:
+            return None
+        args = obj.get("arguments", obj.get("parameters", {}))
+        args_str = args if isinstance(args, str) else json.dumps(args if args is not None else {}, ensure_ascii=False)
+        return {
+            "id": f"call_{uuid.uuid4().hex[:24]}",
+            "type": "function",
+            "function": {"name": name, "arguments": args_str},
+        }
+
+    # 1) Primary: <tool_call>{...}</tool_call> tags
+    matched_spans: List[Tuple[int, int]] = []
+    for m in _TOOL_CALL_TAG_RE.finditer(text):
+        try:
+            parsed = json.loads(m.group(1))
+        except json.JSONDecodeError:
+            continue
+        tc = _make_call(parsed)
+        if tc:
+            calls.append(tc)
+            matched_spans.append(m.span())
+
+    if calls:
+        rem_parts: List[str] = []
+        pos = 0
+        for s, e in matched_spans:
+            rem_parts.append(text[pos:s])
+            pos = e
+        rem_parts.append(text[pos:])
+        return "".join(rem_parts).strip(), calls
+
+    # 2) Fallback: raw JSON object / fenced JSON matching {"name": ..., "arguments": ...} or {"tool_calls": [...]}
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        stripped = re.sub(r"^```(?:json)?\s*|\s*```$", "", stripped, flags=re.S).strip()
+    if stripped.startswith("{") and stripped.endswith("}"):
+        try:
+            obj = json.loads(stripped)
+        except json.JSONDecodeError:
+            obj = None
+        if isinstance(obj, dict):
+            raw_list = obj.get("tool_calls") if isinstance(obj.get("tool_calls"), list) else [obj]
+            for item in raw_list:
+                fn_obj = item.get("function") if isinstance(item, dict) and isinstance(item.get("function"), dict) else item
+                tc = _make_call(fn_obj)
+                if tc:
+                    calls.append(tc)
+            if calls:
+                return "", calls
+
+    return text, []
+
+
+def _messages_prefix_key(messages: Sequence[Dict[str, Any]], scope: str = "auto") -> str:
+    """Stable SHA-256 prefix hash for automatic native multi-turn conversation reuse."""
+    canon: List[Tuple[str, str]] = []
+    for m in messages:
+        if not isinstance(m, dict):
+            continue
+        role = str(m.get("role") or "user").lower()
+        txt = _extract_text(m.get("content")).strip()
+        if txt:
+            canon.append((role, txt))
+    if not canon:
+        return ""
+    raw = json.dumps({"scope": scope, "m": canon}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:32]
+
+
 def build_prompt(
     messages: List[Dict[str, Any]],
     has_conv: bool = False,
     json_mode: bool = False,
+    tools: Optional[List[Dict[str, Any]]] = None,
+    tool_choice: Any = None,
 ) -> str:
-    norm = [
-        (str(m.get("role") or "user").lower(), _extract_text(m.get("content")).strip())
-        for m in messages
-        if isinstance(m, dict) and _extract_text(m.get("content")).strip()
-    ]
+    norm: List[Tuple[str, str]] = []
+    for m in messages:
+        if not isinstance(m, dict):
+            continue
+        role = str(m.get("role") or "user").lower()
+        txt = _extract_text(m.get("content")).strip()
+        if role == "assistant" and isinstance(m.get("tool_calls"), list) and m["tool_calls"]:
+            tc_lines: List[str] = []
+            for tc in m["tool_calls"]:
+                if isinstance(tc, dict):
+                    fn = tc.get("function") or {}
+                    tc_lines.append(
+                        f'<tool_call>{{"name": {json.dumps(str(fn.get("name") or ""), ensure_ascii=False)}, "arguments": {fn.get("arguments") or "{}"}}}</tool_call>'
+                    )
+            txt = (txt + "\n" + "\n".join(tc_lines)).strip()
+        elif role == "tool":
+            tname = str(m.get("name") or m.get("tool_call_id") or "tool")
+            txt = f"[도구 결과: {tname}]\n{txt}"
+        if txt:
+            norm.append((role, txt))
     if not norm:
         return ""
-    if has_conv:
+    tool_inst = _build_tool_instructions(tools or [], tool_choice=tool_choice)
+    if has_conv and not tool_inst:
         for role, txt in reversed(norm):
             if role == "user":
                 return f"{txt}\n\n(반드시 유효한 JSON 객체만 출력하세요.)" if json_mode else txt
         return norm[-1][1]
     sys_p = [t for r, t in norm if r in ("system", "developer")]
+    if tool_inst:
+        sys_p.append(tool_inst)
     if json_mode:
         sys_p.append("반드시 마크다운 코드펜스나 부가 설명 없이 유효한 JSON 객체만 응답하세요.")
     conv = [(r, t) for r, t in norm if r not in ("system", "developer")]
@@ -112,7 +262,13 @@ def build_prompt(
     if len(conv) == 1:
         parts.append(conv[0][1])
     elif conv:
-        parts.append("[이전 대화]\n" + "\n".join(f"{'사용자' if r == 'user' else '어시스턴트'}: {t}" for r, t in conv[:-1]))
+        def _role_label(r: str) -> str:
+            if r == "user":
+                return "사용자"
+            if r == "tool":
+                return "도구"
+            return "어시스턴트"
+        parts.append("[이전 대화]\n" + "\n".join(f"{_role_label(r)}: {t}" for r, t in conv[:-1]))
         parts.append("[현재 질문]\n" + conv[-1][1])
     return "\n\n".join(parts)
 
@@ -176,6 +332,8 @@ class ModuGatewayServer(ThreadingHTTPServer):
         self._shared_router: Optional[ProviderRouter] = None if router_factory else ProviderRouter(config_dir=config_dir)
         self._lock = threading.Lock()
         self._sessions: "OrderedDict[str, Tuple[str, str]]" = OrderedDict()
+        self._prefix_sessions: "OrderedDict[str, Tuple[str, str]]" = OrderedDict()
+        self._activity: Deque[Dict[str, Any]] = deque(maxlen=MAX_ACTIVITY)
 
     def get_router(self) -> ProviderRouter:
         if self._router_factory is not None:
@@ -201,6 +359,63 @@ class ModuGatewayServer(ThreadingHTTPServer):
                 self._sessions.move_to_end(user_key)
             return val
 
+    def remember_prefix_session(self, prefix_key: str, provider: str, conv_id: str) -> None:
+        if not prefix_key or not conv_id:
+            return
+        with self._lock:
+            self._prefix_sessions[prefix_key] = (provider, conv_id)
+            self._prefix_sessions.move_to_end(prefix_key)
+            while len(self._prefix_sessions) > MAX_SESSIONS:
+                self._prefix_sessions.popitem(last=False)
+
+    def lookup_prefix_session(self, prefix_key: str) -> Optional[Tuple[str, str]]:
+        if not prefix_key:
+            return None
+        with self._lock:
+            val = self._prefix_sessions.get(prefix_key)
+            if val:
+                self._prefix_sessions.move_to_end(prefix_key)
+            return val
+
+    def record_activity(
+        self,
+        *,
+        endpoint: str,
+        model: str,
+        provider: str = "",
+        status: int = 200,
+        latency_ms: int = 0,
+        fallback_used: bool = False,
+        stream: bool = False,
+        tool_calls: int = 0,
+        session_reused: bool = False,
+        prompt_preview: str = "",
+        error: str = "",
+    ) -> None:
+        clean_preview = " ".join((prompt_preview or "").split())[:90]
+        entry = {
+            "id": uuid.uuid4().hex[:12],
+            "ts": int(time.time()),
+            "endpoint": endpoint,
+            "model": model,
+            "provider": provider,
+            "status": status,
+            "latency_ms": max(0, int(latency_ms)),
+            "fallback_used": bool(fallback_used),
+            "stream": bool(stream),
+            "tool_calls": int(tool_calls),
+            "session_reused": bool(session_reused),
+            "prompt_preview": clean_preview,
+            "error": (error or "")[:160],
+        }
+        with self._lock:
+            self._activity.appendleft(entry)
+
+    def get_activity(self, limit: int = 50) -> List[Dict[str, Any]]:
+        n = max(1, min(int(limit), MAX_ACTIVITY))
+        with self._lock:
+            return list(self._activity)[:n]
+
 
 class ModuGatewayHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -217,7 +432,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         )
         self.send_header(
             "Access-Control-Expose-Headers",
-            "X-Modu-Provider, X-Modu-Model, X-Modu-Latency-Ms, X-Modu-Fallback-Used, X-Modu-Conversation-Id",
+            "X-Modu-Provider, X-Modu-Model, X-Modu-Latency-Ms, X-Modu-Fallback-Used, X-Modu-Conversation-Id, X-Modu-Session-Reused",
         )
 
     def _send_json(self, status: int, payload: Any, extra: Optional[Dict[str, str]] = None) -> None:
@@ -326,6 +541,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             self._err(404, f"Model not found: {raw_id}", "invalid_request_error")
             return
         if path in ("/v1/stats", "/stats"):
+            cfg_order = list(router.user_config.get("fallback_order") or ["adot", "eeum", "talktalk"])
             self._send_json(
                 200,
                 {
@@ -333,8 +549,17 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     "version": __version__,
                     "providers": router.stats(),
                     "fallback_order": router._default_order(),
+                    "configured_order": cfg_order,
                 },
             )
+            return
+        if path in ("/v1/activity", "/activity"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                limit = int((qs.get("limit") or ["50"])[0])
+            except ValueError:
+                limit = 50
+            self._send_json(200, {"items": srv.get_activity(limit=limit)})
             return
         if path in ("/v1/trends", "/trends"):
             try:
@@ -550,6 +775,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         router = srv.get_router()
 
         if path in ("/v1/audio/speech", "/audio/speech"):
+            t0 = time.monotonic()
             text = str(body.get("input") or "").strip()
             if not text:
                 self._err(400, "'input' is required.", "invalid_request_error")
@@ -561,8 +787,25 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     speed=float(body.get("speed") or 1.0),
                 )
             except ModuAPIError as exc:
+                srv.record_activity(
+                    endpoint="/v1/audio/speech",
+                    model=str(body.get("model") or "tts-1"),
+                    provider="eeum",
+                    status=exc.status or 502,
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    prompt_preview=text,
+                    error=str(exc),
+                )
                 self._err(exc.status or 502, str(exc))
                 return
+            srv.record_activity(
+                endpoint="/v1/audio/speech",
+                model=str(body.get("model") or "tts-1"),
+                provider="eeum",
+                status=200,
+                latency_ms=int((time.monotonic() - t0) * 1000),
+                prompt_preview=text,
+            )
             try:
                 self.send_response(200)
                 self._cors()
@@ -572,6 +815,36 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 self.wfile.write(mp3)
             except (BrokenPipeError, ConnectionResetError):
                 pass
+            return
+
+        if path in ("/v1/config/fallback-order", "/config/fallback-order"):
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            raw_order = body.get("order")
+            if not isinstance(raw_order, list) or not raw_order:
+                self._err(400, "'order' must be a non-empty list of providers.", "invalid_request_error")
+                return
+            cleaned: List[str] = []
+            for item in raw_order:
+                k = str(item or "").strip().lower()
+                if k == "toktok":
+                    k = "talktalk"
+                if k in ("adot", "eeum", "talktalk") and k not in cleaned:
+                    cleaned.append(k)
+            for p in ("adot", "eeum", "talktalk"):
+                if p not in cleaned:
+                    cleaned.append(p)
+            router.user_config["fallback_order"] = cleaned
+            save_user_config({"fallback_order": cleaned}, config_dir=router.config_dir)
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "configured_order": cleaned,
+                    "fallback_order": router._default_order(),
+                },
+            )
             return
 
         if path in ("/v1/auth/import-curl", "/auth/import-curl"):
@@ -633,6 +906,11 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         resp_fmt = body.get("response_format")
         json_mode = isinstance(resp_fmt, dict) and str(resp_fmt.get("type") or "").lower() in ("json_object", "json_schema")
         stop_seq = body.get("stop")
+        tools = _normalize_tools(body.get("tools") or body.get("functions"))
+        tool_choice = body.get("tool_choice")
+        if tool_choice == "none":
+            tools = []
+        tool_names = [t["name"] for t in tools]
 
         stream = bool(body.get("stream", False))
         include_usage = (
@@ -643,18 +921,48 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         explicit_cid = body.get("conversation_id") or self.headers.get("X-Modu-Conversation-Id")
         user_key = str(body.get("user") or "").strip()
         conv_id: Optional[str] = str(explicit_cid) if explicit_cid else None
-        if not conv_id and user_key and len(messages) > 1 and not models_list:
+        session_reused = False
+        orig_provider = provider
+
+        if not conv_id and user_key and len(messages) > 1 and not models_list and not tools:
             saved = srv.lookup_session(user_key)
             if saved and (provider == "auto" or saved[0] == provider):
                 provider, conv_id = saved
+                session_reused = True
 
-        prompt = build_prompt(messages, has_conv=bool(conv_id), json_mode=json_mode)
+        # Automatic native multi-turn via prefix-hash matching for stateless OpenAI clients
+        if not conv_id and len(messages) >= 3 and not models_list and not tools:
+            prev_key = _messages_prefix_key(messages[:-1], scope=provider)
+            saved_p = srv.lookup_prefix_session(prev_key)
+            if not saved_p and provider != "auto":
+                saved_p = srv.lookup_prefix_session(_messages_prefix_key(messages[:-1], scope="auto"))
+            if saved_p and (provider == "auto" or saved_p[0] == provider):
+                provider, conv_id = saved_p
+                session_reused = True
+
+        prompt = build_prompt(messages, has_conv=bool(conv_id), json_mode=json_mode, tools=tools, tool_choice=tool_choice)
         if not prompt:
             self._err(400, "Empty prompt.", "invalid_request_error")
             return
+        last_user_preview = next(
+            (_extract_text(m.get("content")).strip() for m in reversed(messages) if isinstance(m, dict) and str(m.get("role") or "").lower() == "user" and _extract_text(m.get("content")).strip()),
+            prompt,
+        )
 
         cid = f"chatcmpl-{uuid.uuid4().hex[:24]}"
         created = int(time.time())
+        t0 = time.monotonic()
+
+        def _store_sessions(res_provider: str, res_cid: str, assistant_text: str) -> None:
+            if not res_cid:
+                return
+            if user_key:
+                srv.remember_session(user_key, res_provider, res_cid)
+            if not tools and assistant_text:
+                next_msgs = list(messages) + [{"role": "assistant", "content": assistant_text}]
+                srv.remember_prefix_session(_messages_prefix_key(next_msgs, scope=orig_provider), res_provider, res_cid)
+                if orig_provider != "auto":
+                    srv.remember_prefix_session(_messages_prefix_key(next_msgs, scope="auto"), res_provider, res_cid)
 
         if not stream:
             try:
@@ -669,20 +977,83 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     allow_fallbacks=allow_fallbacks,
                 )
             except ModuAPIError as exc:
-                self._err(exc.status or 502, str(exc))
-                return
-            srv.remember_session(user_key, res.provider, res.conversation_id)
-            content, finish_reason = _apply_stop(res.text or res.error or "", stop_seq)
+                if session_reused and conv_id:
+                    # Cached upstream thread expired — transparently retry fresh with full prompt
+                    session_reused = False
+                    conv_id = None
+                    provider = orig_provider
+                    prompt = build_prompt(messages, has_conv=False, json_mode=json_mode, tools=tools, tool_choice=tool_choice)
+                    try:
+                        res = router.chat(
+                            prompt,
+                            provider=provider,
+                            mode=mode,
+                            model=req_model,
+                            models=models_list,
+                            fallback_order=order_override,
+                            allow_fallbacks=allow_fallbacks,
+                        )
+                    except ModuAPIError as exc2:
+                        srv.record_activity(
+                            endpoint="/v1/chat/completions",
+                            model=req_model,
+                            provider=provider,
+                            status=exc2.status or 502,
+                            latency_ms=int((time.monotonic() - t0) * 1000),
+                            prompt_preview=last_user_preview,
+                            error=str(exc2),
+                        )
+                        self._err(exc2.status or 502, str(exc2))
+                        return
+                else:
+                    srv.record_activity(
+                        endpoint="/v1/chat/completions",
+                        model=req_model,
+                        provider=provider,
+                        status=exc.status or 502,
+                        latency_ms=int((time.monotonic() - t0) * 1000),
+                        prompt_preview=last_user_preview,
+                        error=str(exc),
+                    )
+                    self._err(exc.status or 502, str(exc))
+                    return
+
+            raw_content = res.text or res.error or ""
+            content, finish_reason = _apply_stop(raw_content, stop_seq)
+            parsed_calls: List[Dict[str, Any]] = []
+            if tool_names:
+                content, parsed_calls = _parse_tool_calls(content, tool_names)
+                if parsed_calls:
+                    finish_reason = "tool_calls"
+
+            _store_sessions(res.provider, res.conversation_id, content)
+            srv.record_activity(
+                endpoint="/v1/chat/completions",
+                model=req_model,
+                provider=res.provider,
+                status=200,
+                latency_ms=res.latency_ms or int((time.monotonic() - t0) * 1000),
+                fallback_used=res.fallback_used,
+                stream=False,
+                tool_calls=len(parsed_calls),
+                session_reused=session_reused,
+                prompt_preview=last_user_preview,
+            )
+
             pt = max(1, len(prompt) // 3)
-            ct = max(1, len(content) // 3)
+            ct = max(1, len(raw_content) // 3)
             extra = {
                 "X-Modu-Provider": res.provider,
                 "X-Modu-Model": res.model or req_model,
                 "X-Modu-Latency-Ms": str(res.latency_ms),
                 "X-Modu-Fallback-Used": "true" if res.fallback_used else "false",
+                "X-Modu-Session-Reused": "true" if session_reused else "false",
             }
             if res.conversation_id:
                 extra["X-Modu-Conversation-Id"] = res.conversation_id
+            msg_obj: Dict[str, Any] = {"role": "assistant", "content": content if (content or not parsed_calls) else None}
+            if parsed_calls:
+                msg_obj["tool_calls"] = parsed_calls
             self._send_json(
                 200,
                 {
@@ -694,7 +1065,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     "choices": [
                         {
                             "index": 0,
-                            "message": {"role": "assistant", "content": content},
+                            "message": msg_obj,
                             "finish_reason": finish_reason,
                         }
                     ],
@@ -747,21 +1118,28 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         )
         chars = 0
         resolved_provider = ""
+        fallback_used = False
+        stream_err = ""
+        stream_chunks: List[str] = []
+        finish_reason = "stop"
+        emitted_tool_calls = 0
 
         def on_delta(chunk: str) -> None:
             nonlocal chars
             if disconnected:
                 return
             chars += len(chunk)
-            emit(
-                {
-                    "id": cid,
-                    "object": "chat.completion.chunk",
-                    "created": created,
-                    "model": req_model,
-                    "choices": [{"index": 0, "delta": {"content": chunk}, "finish_reason": None}],
-                }
-            )
+            stream_chunks.append(chunk)
+            if not tool_names:
+                emit(
+                    {
+                        "id": cid,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": req_model,
+                        "choices": [{"index": 0, "delta": {"content": chunk}, "finish_reason": None}],
+                    }
+                )
 
         def on_status(status_msg: str) -> None:
             if disconnected or not status_msg:
@@ -771,24 +1149,114 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 emit_raw(f": status {clean}\n\n")
 
         try:
-            res = router.chat(
-                prompt,
-                provider=provider,
-                conversation_id=conv_id,
-                mode=mode,
-                model=req_model if not conv_id else None,
-                models=models_list,
-                fallback_order=order_override,
-                allow_fallbacks=allow_fallbacks,
-                on_delta=on_delta,
-                on_status=on_status,
-            )
+            try:
+                res = router.chat(
+                    prompt,
+                    provider=provider,
+                    conversation_id=conv_id,
+                    mode=mode,
+                    model=req_model if not conv_id else None,
+                    models=models_list,
+                    fallback_order=order_override,
+                    allow_fallbacks=allow_fallbacks,
+                    on_delta=on_delta,
+                    on_status=on_status,
+                )
+            except Exception:
+                if session_reused and conv_id and not stream_chunks:
+                    session_reused = False
+                    conv_id = None
+                    provider = orig_provider
+                    prompt = build_prompt(messages, has_conv=False, json_mode=json_mode, tools=tools, tool_choice=tool_choice)
+                    res = router.chat(
+                        prompt,
+                        provider=provider,
+                        mode=mode,
+                        model=req_model,
+                        models=models_list,
+                        fallback_order=order_override,
+                        allow_fallbacks=allow_fallbacks,
+                        on_delta=on_delta,
+                        on_status=on_status,
+                    )
+                else:
+                    raise
+
             resolved_provider = res.provider or ""
-            srv.remember_session(user_key, res.provider, res.conversation_id)
-            if res.error and not res.text:
+            fallback_used = bool(res.fallback_used)
+            full_text = "".join(stream_chunks) or res.text or res.error or ""
+            if tool_names:
+                rem_text, parsed_calls = _parse_tool_calls(full_text, tool_names)
+                if rem_text:
+                    emit(
+                        {
+                            "id": cid,
+                            "object": "chat.completion.chunk",
+                            "created": created,
+                            "model": req_model,
+                            "choices": [{"index": 0, "delta": {"content": rem_text}, "finish_reason": None}],
+                        }
+                    )
+                if parsed_calls:
+                    finish_reason = "tool_calls"
+                    emitted_tool_calls = len(parsed_calls)
+                    for idx, tc in enumerate(parsed_calls):
+                        emit(
+                            {
+                                "id": cid,
+                                "object": "chat.completion.chunk",
+                                "created": created,
+                                "model": req_model,
+                                "choices": [
+                                    {
+                                        "index": 0,
+                                        "delta": {
+                                            "tool_calls": [
+                                                {
+                                                    "index": idx,
+                                                    "id": tc["id"],
+                                                    "type": "function",
+                                                    "function": tc["function"],
+                                                }
+                                            ]
+                                        },
+                                        "finish_reason": None,
+                                    }
+                                ],
+                            }
+                        )
+            elif res.error and not res.text and not stream_chunks:
                 on_delta(res.error)
+                stream_err = res.error
+            _store_sessions(res.provider, res.conversation_id, full_text)
         except Exception as exc:
-            on_delta(f"[오류] {exc}")
+            stream_err = str(exc)
+            if tool_names:
+                emit(
+                    {
+                        "id": cid,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": req_model,
+                        "choices": [{"index": 0, "delta": {"content": f"[오류] {exc}"}, "finish_reason": None}],
+                    }
+                )
+            else:
+                on_delta(f"[오류] {exc}")
+
+        srv.record_activity(
+            endpoint="/v1/chat/completions",
+            model=req_model,
+            provider=resolved_provider or provider,
+            status=502 if stream_err else 200,
+            latency_ms=int((time.monotonic() - t0) * 1000),
+            fallback_used=fallback_used,
+            stream=True,
+            tool_calls=emitted_tool_calls,
+            session_reused=session_reused,
+            prompt_preview=last_user_preview,
+            error=stream_err,
+        )
 
         if not disconnected:
             stop_chunk: Dict[str, Any] = {
@@ -796,7 +1264,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 "object": "chat.completion.chunk",
                 "created": created,
                 "model": req_model,
-                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                "choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}],
             }
             if resolved_provider:
                 stop_chunk["provider"] = resolved_provider
