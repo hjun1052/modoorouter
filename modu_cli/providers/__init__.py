@@ -527,7 +527,7 @@ class ProviderRouter:
             self._cooldown_until.pop(pname, None)
             self._cooldown_reason.pop(pname, None)
 
-    def _record_failure(self, pname: str, exc: Exception) -> None:
+    def _record_failure(self, pname: str, exc: Exception, cooldown: bool = True) -> None:
         status = getattr(exc, "status", None)
         cooldown_sec = 0.0
         if status == 403 and ("한도" in str(exc) or "quota" in str(exc).lower()):
@@ -540,6 +540,8 @@ class ProviderRouter:
             status == 403 and isinstance(getattr(exc, "payload", None), dict) and exc.payload.get("code") == "ERR-AOA-10422"
         ):
             cooldown_sec = 300.0
+        if not cooldown:
+            cooldown_sec = 0.0
         with self._health_lock:
             st = self._stats[pname]
             st["requests"] += 1
@@ -954,7 +956,8 @@ class ProviderRouter:
             self._record_success("adot", int((time.monotonic() - t0) * 1000))
             return res
         except Exception as exc:
-            self._record_failure("adot", exc)
+            # 로그인하지 않은 상태의 이미지·STT 실패가 채팅 순서까지 바꾸지 않도록 쿨다운은 걸지 않는다.
+            self._record_failure("adot", exc, cooldown=False)
             raise
 
     def transcribe_audio(
@@ -975,5 +978,6 @@ class ProviderRouter:
             self._record_success("adot", int((time.monotonic() - t0) * 1000))
             return res
         except Exception as exc:
-            self._record_failure("adot", exc)
+            # 로그인하지 않은 상태의 이미지·STT 실패가 채팅 순서까지 바꾸지 않도록 쿨다운은 걸지 않는다.
+            self._record_failure("adot", exc, cooldown=False)
             raise

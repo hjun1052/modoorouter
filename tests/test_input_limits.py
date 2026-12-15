@@ -47,6 +47,13 @@ class TestInputLimits(unittest.TestCase):
         self.assertEqual(res.provider, "adot")
         self.assertEqual(self.router._stats["eeum"].get("failures", 0), 0)
 
+    def test_image_auth_failure_does_not_cool_down_chat(self) -> None:
+        self.router.adot.generate_image = mock.MagicMock(side_effect=ModuAPIError("login required", provider="adot", status=401))
+        with self.assertRaises(ModuAPIError):
+            self.router.generate_image("고양이")
+        self.assertEqual(self.router.stats()["adot"]["cooldown_remaining_sec"], 0)
+        self.assertEqual(self.router.stats()["adot"]["failures"], 1)
+
     def test_too_long_for_every_provider_is_400(self) -> None:
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             self._post({"model": "mor/auto", "messages": [{"role": "user", "content": "가" * 41000}]})
