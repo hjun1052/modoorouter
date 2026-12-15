@@ -259,6 +259,7 @@ class AdotProvider:
         images: List[Dict[str, Any]] = []
         seen_urls: set = set()
         seen_image_ids: set = set()
+        done = False
 
         def _collect_json_items(items: Any) -> None:
             for c in items if isinstance(items, list) else []:
@@ -297,6 +298,7 @@ class AdotProvider:
                 data_lines: List[str] = []
 
                 def handle(ev_name: str, raw_data: str) -> None:
+                    nonlocal done
                     if not raw_data:
                         return
                     try:
@@ -306,6 +308,10 @@ class AdotProvider:
                     if not isinstance(d, dict):
                         return
                     etype = ev_name or str(d.get("type") or "")
+                    if etype in ("block.done", "done"):
+                        done = True
+                    elif etype == "block.delta":
+                        done = False  # an earlier finished block (e.g. progress) does not end the answer
 
                     def _extract_content_text(items: Any) -> str:
                         if not isinstance(items, list):
@@ -363,6 +369,12 @@ class AdotProvider:
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise ModuAPIError(f"에이닷올 스트림 네트워크 오류: {exc}", provider="adot") from exc
 
+        if not done and not chunks and not images:
+            raise ModuAPIError(
+                "에이닷올 응답 스트림이 완료 신호 없이 끝났고, 받은 답변도 없습니다.",
+                provider="adot",
+                status=502,
+            )
         with self._io_lock:
             st = load_json_file(self.state_path)
             st["last_conversation_id"] = cid
@@ -375,6 +387,7 @@ class AdotProvider:
             sources=sources,
             images=images,
             latency_ms=int((time.monotonic() - t0) * 1000),
+            error=None if done else "에이닷올 응답 스트림이 완료 신호 없이 끝나서 답변이 중간에 잘렸을 수 있습니다.",
         )
 
     def download_drive_file(self, drive_file_id: str) -> Tuple[bytes, str]:

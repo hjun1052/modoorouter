@@ -1429,6 +1429,8 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 content, parsed_calls = _parse_tool_calls(content, tool_names)
                 if parsed_calls:
                     finish_reason = "tool_calls"
+            if res.error and res.text and finish_reason == "stop":
+                finish_reason = "length"  # provider flagged the answer as cut off
 
             _store_sessions(res.provider, res.conversation_id, content)
             srv.record_activity(
@@ -1634,6 +1636,8 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             elif res.error and not res.text and not stream_chunks:
                 on_delta(res.error)
                 stream_err = res.error
+            if res.error and res.text and finish_reason == "stop":
+                finish_reason = "length"  # provider flagged the answer as cut off
             _store_sessions(res.provider, res.conversation_id, full_text)
         except Exception as exc:
             stream_err = str(exc)

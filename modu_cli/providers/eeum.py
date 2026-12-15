@@ -365,6 +365,7 @@ class EeumProvider:
         final_raw = ""
         discarded = False
         stalled = False
+        done = False
         cfg_file = load_json_file(self.config_dir.parent / "config.json")
         citation_style = (
             os.environ.get("MODU_CITATIONS")
@@ -384,7 +385,7 @@ class EeumProvider:
                     data_lines: List[str] = []
 
                     def handle(ev_name: str, raw_data: str) -> None:
-                        nonlocal tid, emitted, final_text, final_raw, discarded, stalled
+                        nonlocal tid, emitted, final_text, final_raw, discarded, stalled, done
                         if not raw_data:
                             return
                         try:
@@ -421,6 +422,7 @@ class EeumProvider:
                         elif ev_name == "thread.item.done":
                             item = d.get("item")
                             if isinstance(item, dict) and item.get("type") == "assistant_message":
+                                done = True
                                 parts = [
                                     str(c.get("text"))
                                     for c in (item.get("content") or [])
@@ -496,6 +498,12 @@ class EeumProvider:
                 raise ModuAPIError(f"이음큐브 네트워크 오류: {exc}", provider="eeum") from exc
 
         out_text = final_text or format_citations(aurora_state.render_markdown(), aurora_state.source_map, citation_style) or emitted
+        if not done and not out_text and not discarded:
+            raise ModuAPIError(
+                "이음큐브 응답 스트림이 완료 신호 없이 끝났고, 받은 답변도 없습니다.",
+                provider="eeum",
+                status=502,
+            )
         if on_delta and emitted and citation_style == "links":
             cited = dict.fromkeys(_CITE_RE.findall(final_raw or aurora_state.render_markdown()))
             links = [f"[{c}]({aurora_state.source_map[c]['url']})" for c in cited if c in aurora_state.source_map]
@@ -504,6 +512,8 @@ class EeumProvider:
         error = None
         if discarded and not out_text:
             error = "이음큐브가 응답을 생성하지 않았습니다 (answer_discarded)."
+        elif not done:
+            error = "이음큐브 응답 스트림이 완료 신호 없이 끝나서 답변이 중간에 잘렸을 수 있습니다."
         elif stalled and on_delta:
             error = "이음큐브가 이미 보낸 답변의 앞부분을 나중에 고쳐서 스트리밍 출력이 그 지점에서 멈췄습니다."
         sources = aurora_state.sources

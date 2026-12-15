@@ -236,6 +236,49 @@ class TestEeumStreamParser(_ProviderCase):
         self.assertEqual(res.text, "재시도 답")
         self.assertEqual(self.up.posts(EEUM_STREAM), 2)
 
+    # EA-06
+    def test_missing_terminal_event_marks_partial_answer(self) -> None:
+        res = self.chat([sse([THREAD, snap(ROOT, text("p1", "절반만 도착한 답"))])])
+        self.assertEqual(res.text, "절반만 도착한 답")
+        self.assertTrue(res.error)
+
+    def test_missing_terminal_event_without_text_raises(self) -> None:
+        with self.assertRaises(ModuAPIError) as ctx:
+            self.chat([sse([THREAD])])
+        self.assertEqual(ctx.exception.status, 502)
+
+class TestAdotStreamParser(_ProviderCase):
+    def chat(self, stream_handler: Handler) -> ChatResponse:
+        def route(method: str, path: str, n: int) -> Handler:
+            if path.startswith("/api/me"):
+                return ok_json({"anonymous": True})
+            if path.startswith("/api/v1/conversations"):
+                return ok_json({"id": "C1"})
+            return stream_handler
+
+        up = self.upstream(route)
+        return self._run(AdotProvider(base_url=up.url, config_dir=self.config_dir / "adot", timeout=5))
+
+    # EA-06
+    def test_complete_stream_has_no_error(self) -> None:
+        res = self.chat(sse([block_delta("답변"), block_done("답변"), ("done", {})]))
+        self.assertEqual(res.text, "답변")
+        self.assertIsNone(res.error)
+
+    def test_missing_terminal_event_marks_partial_answer(self) -> None:
+        res = self.chat(sse([block_delta("앞부분만")]))
+        self.assertEqual(res.text, "앞부분만")
+        self.assertTrue(res.error)
+
+    def test_finished_earlier_block_does_not_hide_cut_answer(self) -> None:
+        res = self.chat(sse([block_done("검색 중입니다"), block_delta(" 답변 앞부분")]))
+        self.assertTrue(res.error)
+
+    def test_missing_terminal_event_without_text_raises(self) -> None:
+        with self.assertRaises(ModuAPIError) as ctx:
+            self.chat(sse([]))
+        self.assertEqual(ctx.exception.status, 502)
+
 TOOLS = [{
     "type": "function",
     "function": {
@@ -285,6 +328,16 @@ class TestGatewayUsesProviderOutcome(unittest.TestCase):
             "tools": TOOLS,
         })
         self.assertIn('"finish_reason": "tool_calls"', body)
+
+    # EA-06: a partial answer flagged by the provider is reported as cut off
+    def test_partial_answer_reports_length_finish_reason(self) -> None:
+        self._fake_adot("잘린 답", ChatResponse(provider="adot", text="잘린 답", error="잘림"))
+        msgs = [{"role": "user", "content": "질문"}]
+        d = json.loads(self._post({"model": "skt/adot-all", "messages": msgs}))
+        self.assertEqual(d["choices"][0]["finish_reason"], "length")
+        body = self._post({"model": "skt/adot-all", "stream": True, "messages": msgs})
+        self.assertIn('"finish_reason": "length"', body)
+
 
 if __name__ == "__main__":
     unittest.main()
