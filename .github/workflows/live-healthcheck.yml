@@ -24,6 +24,4 @@ jobs:
           python-version: "3.12"
 
       - name: Run live upstream & gateway healthcheck
-        env:
-          MODU_TALKTALK_COOKIE: ${{ secrets.MODU_TALKTALK_COOKIE }}
         run: python3 scripts/live_healthcheck.py
