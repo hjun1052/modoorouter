@@ -326,7 +326,15 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             self._err(404, f"Model not found: {raw_id}", "invalid_request_error")
             return
         if path in ("/v1/stats", "/stats"):
-            self._send_json(200, {"service": "modu-ai-cli", "version": __version__, "providers": router.stats()})
+            self._send_json(
+                200,
+                {
+                    "service": "modu-ai-cli",
+                    "version": __version__,
+                    "providers": router.stats(),
+                    "fallback_order": router._default_order(),
+                },
+            )
             return
         if path in ("/v1/trends", "/trends"):
             try:
