@@ -40,6 +40,8 @@ body {
   line-height: 1.68;
   overflow-x: hidden;
   position: relative;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 /* Ambient aurora & dot grid */
@@ -623,22 +625,33 @@ section.section {
   margin: 0 0 22px;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 9px;
   font-size: 0.88rem;
   color: #cbd5e1;
 }
 
 .p-list li {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  position: relative;
+  padding-left: 20px;
+  line-height: 1.58;
 }
 
 .p-list li::before {
   content: "✓";
+  position: absolute;
+  left: 0;
+  top: 0;
   color: #60a5fa;
   font-weight: 800;
-  flex-shrink: 0;
+}
+
+.p-list li code {
+  font-size: 0.82rem;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  word-break: break-all;
 }
 
 .p-card.eeum .p-list li::before { color: #fb7185; }
@@ -646,12 +659,12 @@ section.section {
 
 .p-cmd {
   margin-top: auto;
-  padding: 11px 14px;
+  padding: 11px 13px;
   border-radius: 12px;
   background: rgba(5, 7, 13, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.08);
   font-family: var(--mono);
-  font-size: 0.8rem;
+  font-size: 0.77rem;
   color: #a5b4fc;
   overflow-x: auto;
   white-space: nowrap;
@@ -712,9 +725,19 @@ section.section {
   display: grid;
   place-items: center;
   margin-bottom: 16px;
-  font-size: 1.2rem;
+  color: #93c5fd;
   background: rgba(99, 102, 241, 0.14);
   border: 1px solid rgba(129, 140, 248, 0.28);
+}
+
+.b-icon svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .b-card h3 {
@@ -817,6 +840,7 @@ table.cmp thead th {
   font-weight: 760;
   color: #fff;
   font-size: 0.86rem;
+  white-space: nowrap;
 }
 
 table.cmp tbody tr:last-child td {
@@ -830,31 +854,35 @@ table.cmp tbody tr:hover {
 .t-brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   font-weight: 750;
+  white-space: nowrap;
 }
 
 .t-brand img {
   height: 20px;
   width: auto;
+  flex-shrink: 0;
 }
 
 .tag-yes {
   display: inline-block;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 700;
+  white-space: nowrap;
   background: rgba(52, 211, 153, 0.14);
   color: #6ee7b7;
 }
 
 .tag-opt {
   display: inline-block;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 700;
+  white-space: nowrap;
   background: rgba(250, 204, 21, 0.13);
   color: #fde047;
 }

@@ -185,7 +185,7 @@
           <div class="term-body">
             <div class="term-pane active" data-term-pane="compare">
               <div><span class="t-p">$</span> <span class="t-cmd">modu compare "Explain quantum computing in two simple sentences."</span></div>
-              <div class="t-dim">⚡ Streaming 2 providers in parallel... (adot, eeum)</div>
+              <div class="t-dim">▸ Streaming 2 providers in parallel... (adot, eeum)</div>
               <br />
               <div><span class="t-adot">━━ [SKT Adot All · A.ll]</span> <span class="t-dim">(1.4s · no-login)</span></div>
               <div>While classical computers check paths one by one, a quantum computer explores many possibilities simultaneously using qubits.</div>
@@ -198,17 +198,17 @@
 
             <div class="term-pane" data-term-pane="tts">
               <div><span class="t-p">$</span> <span class="t-cmd">modu tts "안녕하세요, 무료 한국어 음성 합성입니다." -v heejung -o hello.mp3</span></div>
-              <div class="t-dim">🎙️ Provider: Daum EumCube (NC Varco Korean TTS · Free, No Login)</div>
+              <div class="t-dim">▸ Provider: Daum EumCube (NC Varco Korean TTS · Free, No Login)</div>
               <div><span class="t-ok">✓ Saved:</span> ./hello.mp3 (42.8 KB · 0.64s)</div>
               <br />
               <div><span class="t-p">$</span> <span class="t-cmd">modu trend</span></div>
-              <div><span class="t-eeum">🔥 Daum Realtime Korean Trends</span></div>
+              <div><span class="t-eeum">━━ Daum Realtime Korean Trends</span></div>
               <div>  1. Korean AI-for-All Services  2. Open-Source MCP Tools  3. Free Python TTS</div>
             </div>
 
             <div class="term-pane" data-term-pane="serve">
               <div><span class="t-p">$</span> <span class="t-cmd">modu serve --port 8790</span></div>
-              <div><span class="t-ok">🚀 Unified OpenAI Gateway listening on:</span> http://127.0.0.1:8790/v1</div>
+              <div><span class="t-ok">● Unified OpenAI Gateway listening on:</span> http://127.0.0.1:8790/v1</div>
               <div class="t-dim">   Models : modu-auto (fallback), adot-all, eeumcube, eeumcube-quality, toktok</div>
               <div class="t-dim">   Audio  : POST /v1/audio/speech (Free Korean NC Varco TTS)</div>
               <br />
@@ -381,32 +381,44 @@
 
         <div class="bento">
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">🔀</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+            </div>
             <h3><code>modu-auto</code> Smart Failover</h3>
             <p>Automatically reroutes requests across SKT Adot All, Daum EumCube, and Kakao Dr.TalkTalk whenever HTTP 403/429/5xx occurs.</p>
           </div>
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">⚡</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><rect x="14" y="3" width="7" height="18" rx="1.5"/></svg>
+            </div>
             <h3><code>modu compare</code> Parallel Diff</h3>
             <p>Stream answers from multiple Korean AI backends side-by-side to benchmark latency, tone, and factual accuracy in seconds.</p>
           </div>
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">🎙️</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            </div>
             <h3>Free Korean TTS (<code>/v1/audio/speech</code>)</h3>
             <p>Generate natural Korean MP3 audio with 5 NC Varco voices via an OpenAI-compatible TTS endpoint — zero API key required.</p>
           </div>
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">🔌</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+            </div>
             <h3>OpenAI-Compatible Gateway (<code>:8790</code>)</h3>
             <p>Drop into OpenAI Python/JS SDKs, Open WebUI, Continue, or LangChain by setting <code>base_url</code> to <code>http://127.0.0.1:8790/v1</code>.</p>
           </div>
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">🧩</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/></svg>
+            </div>
             <h3>1-Click MCP &amp; OS Daemon</h3>
             <p>Register in Claude Desktop &amp; Cursor with <code>modu mcp install</code> and keep it running via <code>launchd</code>, <code>systemd</code>, or Task Scheduler.</p>
           </div>
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">🪶</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
             <h3>Zero Dependencies &amp; Session Sync</h3>
             <p>Runs on Python 3.9+ stdlib alone. Import existing <code>adot</code>/<code>eeum</code> logins with <code>modu auth sync</code> or Firefox/cURL import.</p>
           </div>

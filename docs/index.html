@@ -206,7 +206,7 @@
           <div class="term-body">
             <div class="term-pane active" data-term-pane="compare">
               <div><span class="t-p">$</span> <span class="t-cmd">modu compare "양자컴퓨터를 초등학생도 이해하게 두 문장으로 설명해줘"</span></div>
-              <div class="t-dim">⚡ 2개 프로바이더 병렬 스트리밍 중... (adot, eeum)</div>
+              <div class="t-dim">▸ 2개 프로바이더 병렬 스트리밍 중... (adot, eeum)</div>
               <br />
               <div><span class="t-adot">━━ [SKT 에이닷올 · A.ll]</span> <span class="t-dim">(1.4s · 무로그인)</span></div>
               <div>일반 컴퓨터가 미로에서 한 길씩 차례로 찾는다면, 양자컴퓨터는 여러 길을 한꺼번에 동시에 탐색하는 마법의 컴퓨터예요.</div>
@@ -219,18 +219,18 @@
 
             <div class="term-pane" data-term-pane="tts">
               <div><span class="t-p">$</span> <span class="t-cmd">modu tts "안녕하세요, 모두의 AI CLI 무료 한국어 음성 합성입니다." -v heejung -o hello.mp3</span></div>
-              <div class="t-dim">🎙️ Provider: 다음 이음큐브 (NC 바르코 TTS · 무로그인 무료)</div>
-              <div class="t-dim">🔊 Voice: heejung (차분한 여성) · Format: MP3</div>
+              <div class="t-dim">▸ Provider: 다음 이음큐브 (NC 바르코 TTS · 무로그인 무료)</div>
+              <div class="t-dim">▸ Voice: heejung (차분한 여성) · Format: MP3</div>
               <div><span class="t-ok">✓ 저장 완료:</span> ./hello.mp3 (42.8 KB · 0.64s)</div>
               <br />
               <div><span class="t-p">$</span> <span class="t-cmd">modu trend</span></div>
-              <div><span class="t-eeum">🔥 다음 실시간 트렌드 TOP 3</span></div>
+              <div><span class="t-eeum">━━ 다음 실시간 트렌드 TOP 3</span></div>
               <div>  1. 한국 모두의 AI 서비스 비교  2. 오픈소스 MCP 서버  3. 파이썬 무료 TTS</div>
             </div>
 
             <div class="term-pane" data-term-pane="serve">
               <div><span class="t-p">$</span> <span class="t-cmd">modu serve --port 8790</span></div>
-              <div><span class="t-ok">🚀 모두의 AI 통합 OpenAI 게이트웨이 실행 중:</span> http://127.0.0.1:8790/v1</div>
+              <div><span class="t-ok">● 모두의 AI 통합 OpenAI 게이트웨이 실행 중:</span> http://127.0.0.1:8790/v1</div>
               <div class="t-dim">   Models : modu-auto (자동 폴백), adot-all, eeumcube, eeumcube-quality, toktok</div>
               <div class="t-dim">   Audio  : POST /v1/audio/speech (NC 바르코 한국어 TTS 무료)</div>
               <div class="t-dim">   Trends : GET  /v1/trends (다음 실시간 트렌드)</div>
@@ -421,32 +421,44 @@
 
         <div class="bento">
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">🔀</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+            </div>
             <h3><code>modu-auto</code> 스마트 자동 폴백</h3>
             <p>이음큐브 익명 5회 한도 초과(403)나 일시 장애(429/5xx)가 발생하면 자동으로 에이닷올 등 다음 프로바이더로 무중단 전환합니다.</p>
           </div>
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">⚡</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><rect x="14" y="3" width="7" height="18" rx="1.5"/></svg>
+            </div>
             <h3><code>modu compare</code> 병렬 응답 비교</h3>
             <p>같은 질문을 2~3개 한국 AI에 동시에 던지고 응답 속도와 답변 품질을 터미널에서 나란히 비교할 수 있습니다.</p>
           </div>
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">🎙️</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            </div>
             <h3>무료 한국어 TTS (<code>/v1/audio/speech</code>)</h3>
             <p>이음큐브 NC 바르코 한국어 음성 5종(희정·수진·민수 등)을 로그인 없이 OpenAI TTS 호환 엔드포인트와 CLI로 무료 생성합니다.</p>
           </div>
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">🔌</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+            </div>
             <h3>완전한 OpenAI 호환 API (<code>:8790</code>)</h3>
             <p><code>base_url</code>만 <code>http://127.0.0.1:8790/v1</code>로 바꾸면 OpenAI Python/JS SDK, Open WebUI, Continue, LangChain이 즉시 동작합니다.</p>
           </div>
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">🧩</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/></svg>
+            </div>
             <h3>원클릭 MCP &amp; OS 백그라운드 데몬</h3>
             <p><code>modu mcp install</code>로 Claude Desktop·Cursor에 바로 붙이고, <code>modu service install</code>로 부팅 시 자동 실행되는 로컬 데몬을 등록합니다.</p>
           </div>
           <div class="b-card">
-            <div class="b-icon" aria-hidden="true">🪶</div>
+            <div class="b-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
             <h3>의존성 0개 &amp; 원클릭 세션 동기화</h3>
             <p><code>pip install</code> 없이 Python 3.9+ 표준 라이브러리만으로 실행되며, <code>modu auth sync</code>로 기존 <code>adot</code>/<code>eeum</code> 로그인을 즉시 가져옵니다.</p>
           </div>
