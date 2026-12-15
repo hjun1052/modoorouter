@@ -1402,7 +1402,9 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             synced: List[str] = []
             for pname, src in (("adot", base / "adot-cli" / "cookies.txt"), ("eeum", base / "eeumcube-cli" / "cookies.txt")):
                 if src.is_file():
-                    dest = router.get(pname).cookie_path
+                    dest = getattr(router.get(pname), "cookie_path", None)
+                    if not dest:
+                        continue
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(src, dest)
                     router.clear_cooldown(pname)
