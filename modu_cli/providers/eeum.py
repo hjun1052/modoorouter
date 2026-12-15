@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import http.cookiejar
 import json
 import os
@@ -361,7 +362,10 @@ class EeumProvider:
         aurora_state = _AuroraState()
         emitted = ""
         final_text = ""
+        final_raw = ""
         discarded = False
+        stalled = False
+        done = False
         cfg_file = load_json_file(self.config_dir.parent / "config.json")
         citation_style = (
             os.environ.get("MODU_CITATIONS")
@@ -369,16 +373,19 @@ class EeumProvider:
         ).strip().lower()
         if citation_style not in ("links", "strip", "raw"):
             citation_style = "links"
+        # links mode rewrites already-streamed text once a late source arrives, so stream stripped text and add links at the end
+        stream_style = "strip" if citation_style == "links" else citation_style
 
         for attempt in range(3):
             req = urllib.request.Request(url, data=body, headers=self._headers("text/event-stream", True), method="POST")
+            got_data = False
             try:
                 with self._opener.open(req, timeout=self.timeout) as resp:
                     cur_ev = ""
                     data_lines: List[str] = []
 
                     def handle(ev_name: str, raw_data: str) -> None:
-                        nonlocal tid, emitted, final_text, discarded
+                        nonlocal tid, emitted, final_text, final_raw, discarded, stalled, done
                         if not raw_data:
                             return
                         try:
@@ -387,6 +394,16 @@ class EeumProvider:
                             return
                         if not isinstance(d, dict):
                             return
+                        if ev_name == "error":
+                            e = d["error"] if isinstance(d.get("error"), dict) else d
+                            code = str(e.get("code") or e.get("status") or "")
+                            raise ModuAPIError(
+                                "이음큐브가 답변을 만드는 도중에 오류를 보냈습니다. "
+                                f"서버가 보낸 내용은 '{e.get('message') or json.dumps(e, ensure_ascii=False)[:200]}'입니다.",
+                                provider="eeum",
+                                status=int(code) if code.isdigit() and 400 <= int(code) < 600 else 502,
+                                payload=e,
+                            )
                         if ev_name == "thread" and d.get("thread_id"):
                             tid = str(d["thread_id"])
                         elif ev_name == "snapshot":
@@ -402,8 +419,12 @@ class EeumProvider:
                                 aurora_state.apply(aur)
                                 rendered = aurora_state.render_markdown()
                                 if rendered:
-                                    formatted = format_citations(_safe_stream_prefix(rendered), aurora_state.source_map, citation_style)
-                                    if formatted.startswith(emitted) and len(formatted) > len(emitted):
+                                    # hold back trailing blanks: strip style eats the blank before a later [cite-N]
+                                    formatted = format_citations(
+                                        _safe_stream_prefix(rendered), aurora_state.source_map, stream_style
+                                    ).rstrip(" \t")
+                                    stalled = not formatted.startswith(emitted)
+                                    if not stalled and len(formatted) > len(emitted):
                                         delta = formatted[len(emitted) :]
                                         emitted = formatted
                                         if on_delta:
@@ -411,6 +432,7 @@ class EeumProvider:
                         elif ev_name == "thread.item.done":
                             item = d.get("item")
                             if isinstance(item, dict) and item.get("type") == "assistant_message":
+                                done = True
                                 parts = [
                                     str(c.get("text"))
                                     for c in (item.get("content") or [])
@@ -418,16 +440,17 @@ class EeumProvider:
                                 ]
                                 raw_txt = "".join(parts)
                                 if raw_txt:
-                                    txt = format_citations(raw_txt, aurora_state.source_map, citation_style)
-                                    if on_delta and not emitted:
-                                        on_delta(txt)
-                                        emitted = txt
-                                    elif on_delta and txt.startswith(emitted) and len(txt) > len(emitted):
-                                        on_delta(txt[len(emitted) :])
-                                        emitted = txt
-                                    final_text = txt
+                                    stream_txt = format_citations(raw_txt, aurora_state.source_map, stream_style)
+                                    if on_delta and stream_txt.startswith(emitted):
+                                        if len(stream_txt) > len(emitted):
+                                            on_delta(stream_txt[len(emitted) :])
+                                        emitted = stream_txt
+                                        stalled = False
+                                    final_raw = raw_txt
+                                    final_text = format_citations(raw_txt, aurora_state.source_map, citation_style)
 
                     for raw in resp:
+                        got_data = True
                         line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
                         if not line:
                             if data_lines:
@@ -470,13 +493,39 @@ class EeumProvider:
                         exc.close()
                     except Exception:
                         pass
-            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
+                if got_data:
+                    # the POST was already accepted: a retry would spend another anonymous turn and mix two answers
+                    raise ModuAPIError(
+                        f"이음큐브 답변을 받는 도중에 연결이 끊겼습니다({exc}). "
+                        "익명 사용 한도를 한 번 더 쓰지 않도록 같은 질문을 다시 보내지 않았습니다.",
+                        provider="eeum",
+                        status=502,
+                    ) from exc
                 if attempt < 2:
                     time.sleep(1.5)
                     continue
                 raise ModuAPIError(f"이음큐브 네트워크 오류: {exc}", provider="eeum") from exc
 
         out_text = final_text or format_citations(aurora_state.render_markdown(), aurora_state.source_map, citation_style) or emitted
+        if not done and not out_text and not discarded:
+            raise ModuAPIError(
+                "이음큐브 응답 스트림이 완료 신호 없이 끝났고, 받은 답변도 없습니다.",
+                provider="eeum",
+                status=502,
+            )
+        if on_delta and emitted and citation_style == "links":
+            cited = dict.fromkeys(_CITE_RE.findall(final_raw or aurora_state.render_markdown()))
+            links = [f"[{c}]({aurora_state.source_map[c]['url']})" for c in cited if c in aurora_state.source_map]
+            if links:
+                on_delta("\n\n출처: " + " ".join(links))
+        error = None
+        if discarded and not out_text:
+            error = "이음큐브가 응답을 생성하지 않았습니다 (answer_discarded)."
+        elif not done:
+            error = "이음큐브 응답 스트림이 완료 신호 없이 끝나서 답변이 중간에 잘렸을 수 있습니다."
+        elif stalled and on_delta:
+            error = "이음큐브가 이미 보낸 답변의 앞부분을 나중에 고쳐서 스트리밍 출력이 그 지점에서 멈췄습니다."
         sources = aurora_state.sources
         if tid:
             with self._io_lock:
@@ -493,7 +542,7 @@ class EeumProvider:
             text=out_text,
             sources=sources,
             latency_ms=int((time.monotonic() - t0) * 1000),
-            error="이음큐브가 응답을 생성하지 않았습니다 (answer_discarded)." if (discarded and not out_text) else None,
+            error=error,
         )
 
     def get_trends(self) -> Dict[str, Any]:
