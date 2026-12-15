@@ -10,14 +10,14 @@
 
 ## Core Capabilities
 
-1. **Unified Router & Auto-Fallback (`modu-auto`)**: Routes across SKT A.ll (`adot`), Daum EumCube (`eeum`), and Kakao Dr.TalkTalk (`toktok`) with automatic failover on 429/5xx errors.
-2. **Parallel Comparison (`modu compare`)**: Queries multiple Korean AI providers simultaneously and displays answers and latency side by side.
-3. **Free Korean NC Varco TTS & Realtime Trends**: `modu tts` (5 Korean voices, MP3) and `modu trend` (live Daum realtime keywords) with no login required.
-4. **Unified OpenAI-Compatible Gateway (`modu serve` / `modu service`)**:
-   - `POST /v1/chat/completions` (`modu-auto`, `adot-all`, `eeumcube`, `eeumcube-speed`, `eeumcube-balanced`, `eeumcube-quality`, `toktok`)
+1. **Unified Router & Auto-Fallback (`mor/auto`)**: Routes across SKT A.ll (`adot`), Daum EumCube (`eeum`), and Kakao Dr.TalkTalk (`talktalk`) with automatic failover on 429/5xx errors.
+2. **Parallel Comparison (`mor compare`)**: Queries multiple Korean AI providers simultaneously and displays answers and latency side by side.
+3. **Free Korean NC Varco TTS & Realtime Trends**: `mor tts` (5 Korean voices, MP3) and `mor trend` (live Daum realtime keywords) with no login required.
+4. **Unified OpenAI-Compatible Gateway (`mor serve` / `mor service`)**:
+   - `POST /v1/chat/completions` (`mor/auto`, `adot-all`, `eeumcube`, `eeumcube-speed`, `eeumcube-balanced`, `eeumcube-quality`, `talktalk`)
    - `POST /v1/audio/speech` (OpenAI-compatible free Korean MP3 TTS)
    - `GET /v1/trends`
-5. **Unified stdio MCP Server (`modu mcp install`)**: Registers `modu_chat`, `modu_compare`, `modu_trend`, `modu_tts` in Claude Desktop, Cursor, Claude Code, and Antigravity.
+5. **Unified stdio MCP Server (`mor mcp install`)**: Registers `modu_chat`, `modu_compare`, `modu_trend`, `modu_tts` in Claude Desktop, Cursor, Claude Code, and Antigravity.
 
 ## Quick Install
 

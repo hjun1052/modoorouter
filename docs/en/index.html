@@ -23,17 +23,17 @@
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="en_US" />
   <meta property="og:locale:alternate" content="ko_KR" />
-  <meta property="og:site_name" content="modu-ai-cli" />
-  <meta property="og:title" content="modu-ai-cli — Unified CLI, OpenAI Gateway &amp; MCP for Korea's 3 AI-for-All Services" />
+  <meta property="og:site_name" content="ModooRouter" />
+  <meta property="og:title" content="ModooRouter — Free Korean AI Unified OpenAI API, Web Dashboard, Free Korean TTS, CLI &amp; MCP" />
   <meta property="og:description" content="Connect SKT Adot All, Daum EumCube, and Kakao Dr.TalkTalk via one terminal CLI, auto-fallback OpenAI API (:8790), free Korean TTS, and 1-click MCP." />
   <meta property="og:url" content="https://hjun1052.github.io/modoorouter/en/" />
-  <meta property="og:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png" />
+  <meta property="og:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png?v=2" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="modu-ai-cli — Unified CLI &amp; OpenAI Gateway for Korea's AI-for-All" />
+  <meta name="twitter:title" content="ModooRouter — Free Korean AI Unified OpenAI API, TTS &amp; CLI" />
   <meta name="twitter:description" content="SKT Adot All · Daum EumCube · Kakao Dr.TalkTalk unified router, parallel compare, free Korean TTS, and MCP server." />
-  <meta name="twitter:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png" />
+  <meta name="twitter:image" content="https://hjun1052.github.io/modoorouter/assets/og-image.png?v=2" />
 
   <!-- Structured Data (JSON-LD) -->
   <script type="application/ld+json">
@@ -42,14 +42,14 @@
     "@graph": [
       {
         "@type": "WebSite",
-        "name": "modu-ai-cli",
+        "name": "ModooRouter",
         "url": "https://hjun1052.github.io/modoorouter/en/",
         "inLanguage": "en-US",
         "description": "Zero-dependency Python CLI, auto-fallback OpenAI API gateway, free Korean TTS, and MCP server uniting SKT Adot All, Daum EumCube, and Kakao Dr.TalkTalk."
       },
       {
         "@type": "SoftwareApplication",
-        "name": "modu-ai-cli",
+        "name": "ModooRouter",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Linux, Windows",
         "programmingLanguage": "Python",
@@ -66,23 +66,23 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "Can I use modu-ai-cli without logging in or paying for API keys?",
+            "name": "Can I use ModooRouter without logging in or paying for API keys?",
             "acceptedAnswer": { "@type": "Answer", "text": "Yes. SKT Adot All chat, Daum EumCube chat (5 free anonymous turns), NC Varco Korean TTS, and Daum realtime trends work immediately without login or API keys." }
           },
           {
             "@type": "Question",
-            "name": "How does modu-auto automatic fallback work?",
-            "acceptedAnswer": { "@type": "Answer", "text": "When using model modu-auto, modu-ai-cli automatically fails over to the next healthy Korean AI provider if a backend hits HTTP 403 anonymous quota limits or HTTP 429 rate limits." }
+            "name": "How does mor/auto automatic fallback work?",
+            "acceptedAnswer": { "@type": "Answer", "text": "When using model mor/auto, ModooRouter automatically fails over to the next healthy Korean AI provider if a backend hits HTTP 403 anonymous quota limits or HTTP 429 rate limits." }
           },
           {
             "@type": "Question",
             "name": "Is the free Korean TTS compatible with the OpenAI SDK?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Yes. modu serve exposes POST /v1/audio/speech backed by EumCube's NC Varco 5 Korean voices, allowing drop-in usage with the official OpenAI Python and JavaScript SDKs." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes. mor serve exposes POST /v1/audio/speech backed by EumCube's NC Varco 5 Korean voices, allowing drop-in usage with the official OpenAI Python and JavaScript SDKs." }
           },
           {
             "@type": "Question",
             "name": "Does it support Claude Desktop and Cursor via MCP?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Run modu mcp install to register the stdio MCP server automatically with 4 tools: modu_ask, modu_compare, modu_tts, and modu_trend." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Run mor mcp install to register the stdio MCP server automatically with 4 tools: modu_ask, modu_compare, modu_tts, and modu_trend." }
           }
         ]
       }
@@ -109,7 +109,7 @@
           <a class="suite-item active" href="https://hjun1052.github.io/modoorouter/en/" role="menuitem">
             <span class="suite-ico" style="padding:0;overflow:hidden;border:none;"><img src="../assets/modoo-logo.svg" alt="ModooRouter" style="width:34px;height:34px;" /></span>
             <span class="suite-info">
-              <strong>modu-ai-cli <span class="suite-cur">Current</span></strong>
+              <strong>ModooRouter <span class="suite-cur">Current</span></strong>
               <span>Unified 3-Provider OpenRouter Gateway &amp; MCP</span>
             </span>
           </a>
@@ -163,7 +163,7 @@
 
         <p class="hero-lead">
           Unite <strong>SKT Adot All</strong>, <strong>Daum EumCube</strong>, and <strong>Kakao Dr.TalkTalk</strong>
-          behind a single <code>modu</code> CLI. Get an <strong>auto-fallback OpenAI-compatible gateway (:8790)</strong>,
+          behind a single <code>mor</code> CLI. Get an <strong>auto-fallback OpenAI-compatible gateway (:8790)</strong>,
           <strong>parallel model comparison</strong>, <strong>free Korean NC Varco TTS</strong>, and a
           <strong>1-click MCP server</strong> with zero third-party packages.
         </p>
@@ -201,20 +201,20 @@
         </div>
 
         <!-- Interactive Terminal -->
-        <div class="terminal-shell" role="region" aria-label="modu-ai-cli terminal examples">
+        <div class="terminal-shell" role="region" aria-label="ModooRouter terminal examples">
           <div class="terminal-top">
             <div class="traffic" aria-hidden="true"><span></span><span></span><span></span></div>
             <div class="term-tabs" role="tablist">
-              <button class="term-tab active" type="button" role="tab" aria-selected="true" data-term="compare">modu compare</button>
-              <button class="term-tab" type="button" role="tab" aria-selected="false" data-term="tts">modu tts</button>
-              <button class="term-tab" type="button" role="tab" aria-selected="false" data-term="serve">modu serve</button>
-              <button class="term-tab" type="button" role="tab" aria-selected="false" data-term="mcp">modu mcp</button>
+              <button class="term-tab active" type="button" role="tab" aria-selected="true" data-term="compare">mor compare</button>
+              <button class="term-tab" type="button" role="tab" aria-selected="false" data-term="tts">mor tts</button>
+              <button class="term-tab" type="button" role="tab" aria-selected="false" data-term="serve">mor serve</button>
+              <button class="term-tab" type="button" role="tab" aria-selected="false" data-term="mcp">mor mcp</button>
             </div>
           </div>
 
           <div class="term-body">
             <div class="term-pane active" data-term-pane="compare">
-              <div><span class="t-p">$</span> <span class="t-cmd">modu compare "Explain quantum computing in two simple sentences."</span></div>
+              <div><span class="t-p">$</span> <span class="t-cmd">mor compare "Explain quantum computing in two simple sentences."</span></div>
               <div class="t-dim">▸ Streaming 2 providers in parallel... (adot, eeum)</div>
               <br />
               <div><span class="t-adot">━━ [SKT Adot All · A.ll]</span> <span class="t-dim">(1.4s · no-login)</span></div>
@@ -227,26 +227,26 @@
             </div>
 
             <div class="term-pane" data-term-pane="tts">
-              <div><span class="t-p">$</span> <span class="t-cmd">modu tts "안녕하세요, 무료 한국어 음성 합성입니다." -v mina -o hello.mp3</span></div>
+              <div><span class="t-p">$</span> <span class="t-cmd">mor tts "안녕하세요, 무료 한국어 음성 합성입니다." -v mina -o hello.mp3</span></div>
               <div class="t-dim">▸ Provider: Daum EumCube (NC Varco Korean TTS · Free, No Login)</div>
               <div><span class="t-ok">✓ Saved:</span> ./hello.mp3 (42.8 KB · 0.64s)</div>
               <br />
-              <div><span class="t-p">$</span> <span class="t-cmd">modu trend</span></div>
+              <div><span class="t-p">$</span> <span class="t-cmd">mor trend</span></div>
               <div><span class="t-eeum">━━ Daum Realtime Korean Trends</span></div>
               <div>  1. Korean AI-for-All Services  2. Open-Source MCP Tools  3. Free Python TTS</div>
             </div>
 
             <div class="term-pane" data-term-pane="serve">
-              <div><span class="t-p">$</span> <span class="t-cmd">modu serve --port 8790</span></div>
+              <div><span class="t-p">$</span> <span class="t-cmd">mor serve --port 8790</span></div>
               <div><span class="t-ok">● Unified OpenAI Gateway listening on:</span> http://127.0.0.1:8790/v1</div>
-              <div class="t-dim">   Models : modu-auto (fallback), adot-all, eeumcube, eeumcube-quality, toktok</div>
+              <div class="t-dim">   Models : mor/auto (fallback), adot-all, eeumcube, eeumcube-quality, toktok</div>
               <div class="t-dim">   Audio  : POST /v1/audio/speech (Free Korean NC Varco TTS)</div>
               <br />
-              <div><span class="t-dim">[INFO] POST /v1/chat/completions model=modu-auto →</span> <span class="t-eeum">eeum(403 quota)</span> → <span class="t-adot">adot fallback 200 OK</span></div>
+              <div><span class="t-dim">[INFO] POST /v1/chat/completions model=mor/auto →</span> <span class="t-eeum">eeum(403 quota)</span> → <span class="t-adot">adot fallback 200 OK</span></div>
             </div>
 
             <div class="term-pane" data-term-pane="mcp">
-              <div><span class="t-p">$</span> <span class="t-cmd">modu mcp install</span></div>
+              <div><span class="t-p">$</span> <span class="t-cmd">mor mcp install</span></div>
               <div><span class="t-ok">✓ Claude Desktop</span> configured automatically</div>
               <div><span class="t-ok">✓ Cursor</span> MCP config updated (~/.cursor/mcp.json)</div>
               <div class="t-dim">   Tools: modu_ask · modu_compare · modu_tts · modu_trend</div>
@@ -281,7 +281,7 @@
               <li>OpenAI model ID: <code>adot-all</code></li>
               <li>Optional login unlocks notes &amp; call history in standalone CLI</li>
             </ul>
-            <div class="p-cmd">$ modu -p adot "Summarize Korean tech news"</div>
+            <div class="p-cmd">$ mor -p adot "Summarize Korean tech news"</div>
             <a class="p-link" href="https://hjun1052.github.io/adot-all-cli/en/" target="_blank" rel="noopener">Standalone adot-all-cli Docs →</a>
           </article>
 
@@ -298,10 +298,10 @@
             <ul class="p-list">
               <li>4 research tiers: <code>auto</code> · <code>speed</code> · <code>balanced</code> · <code>quality</code></li>
               <li>Free no-login Korean TTS (5 NC Varco voices, MP3 output)</li>
-              <li>Free Daum realtime trends endpoint (<code>modu trend</code>)</li>
+              <li>Free Daum realtime trends endpoint (<code>mor trend</code>)</li>
               <li>OpenAI model IDs: <code>eeumcube</code> / <code>eeumcube-quality</code></li>
             </ul>
-            <div class="p-cmd">$ modu -p eeum -m quality "2026 AI chip trends"</div>
+            <div class="p-cmd">$ mor -p eeum -m quality "2026 AI chip trends"</div>
             <a class="p-link" href="https://hjun1052.github.io/eeumcube-cli/en/" target="_blank" rel="noopener">Standalone eeumcube-cli Docs →</a>
           </article>
 
@@ -318,7 +318,7 @@
             <ul class="p-list">
               <li>1-command cookie import via <code>import-curl --clipboard</code></li>
               <li>Personalized Kakao memory &amp; scheduled briefings</li>
-              <li>Side-by-side benchmarking in <code>modu compare</code></li>
+              <li>Side-by-side benchmarking in <code>mor compare</code></li>
               <li>OpenAI model ID: <code>talktalk</code></li>
             </ul>
             <div class="p-cmd">$ mor -p talktalk "Organize my daily briefing"</div>
@@ -378,7 +378,7 @@
               <text x="520" y="106" text-anchor="middle" fill="#FFFFFF" font-size="22" font-weight="800" font-family="monospace">&gt;_ modu-ai-cli</text>
               <text x="520" y="132" text-anchor="middle" fill="#CBD5E1" font-size="13" font-family="sans-serif">Pure Python 3.9+ · Zero Deps</text>
               <rect x="415" y="152" width="210" height="28" rx="8" fill="rgba(6,8,15,0.65)" stroke="rgba(255,255,255,0.12)"/>
-              <text x="520" y="171" text-anchor="middle" fill="#93C5FD" font-size="12" font-family="monospace">modu-auto 403/429 fallback</text>
+              <text x="520" y="171" text-anchor="middle" fill="#93C5FD" font-size="12" font-family="monospace">mor/auto 403/429 fallback</text>
               <rect x="415" y="190" width="210" height="28" rx="8" fill="rgba(6,8,15,0.65)" stroke="rgba(255,255,255,0.12)"/>
               <text x="520" y="209" text-anchor="middle" fill="#F9A8D4" font-size="12" font-family="monospace">/v1/chat · /v1/audio/speech</text>
             </g>
@@ -414,14 +414,14 @@
             <div class="b-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
             </div>
-            <h3><code>modu-auto</code> Smart Failover</h3>
+            <h3><code>mor/auto</code> Smart Failover</h3>
             <p>Automatically reroutes requests across SKT Adot All, Daum EumCube, and Kakao Dr.TalkTalk whenever HTTP 403/429/5xx occurs.</p>
           </div>
           <div class="b-card">
             <div class="b-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><rect x="14" y="3" width="7" height="18" rx="1.5"/></svg>
             </div>
-            <h3><code>modu compare</code> Parallel Diff</h3>
+            <h3><code>mor compare</code> Parallel Diff</h3>
             <p>Stream answers from multiple Korean AI backends side-by-side to benchmark latency, tone, and factual accuracy in seconds.</p>
           </div>
           <div class="b-card">
@@ -443,14 +443,14 @@
               <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/></svg>
             </div>
             <h3>1-Click MCP &amp; OS Daemon</h3>
-            <p>Register in Claude Desktop &amp; Cursor with <code>modu mcp install</code> and keep it running via <code>launchd</code>, <code>systemd</code>, or Task Scheduler.</p>
+            <p>Register in Claude Desktop &amp; Cursor with <code>mor mcp install</code> and keep it running via <code>launchd</code>, <code>systemd</code>, or Task Scheduler.</p>
           </div>
           <div class="b-card">
             <div class="b-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             </div>
             <h3>Zero Dependencies &amp; Session Sync</h3>
-            <p>Runs on Python 3.9+ stdlib alone. Import existing <code>adot</code>/<code>eeum</code> logins with <code>modu auth sync</code> or Firefox/cURL import.</p>
+            <p>Runs on Python 3.9+ stdlib alone. Import existing <code>adot</code>/<code>eeum</code> logins with <code>mor auth sync</code> or Firefox/cURL import.</p>
           </div>
         </div>
       </div>
@@ -504,7 +504,7 @@ mor update</code></pre>
 client = OpenAI(base_url="http://127.0.0.1:8790/v1", api_key="modu")
 
 resp = client.chat.completions.create(
-    model="modu/auto",
+    model="mor/auto",
     extra_body={"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/talktalk"]},
     messages=[{"role": "user", "content": "Give me 3 tips for Korean RAG pipelines."}],
 )
@@ -520,15 +520,15 @@ speech.stream_to_file("briefing.mp3")</code></pre>
 
           <div class="code-pane" data-code-pane="auth">
 <pre><code># Register MCP server for Claude Desktop &amp; Cursor
-modu mcp install
+mor mcp install
 
 # Sync sessions from adot-all-cli &amp; eeumcube-cli
-modu auth sync
+mor auth sync
 
 # Or import cookies from browser Copy as cURL / Firefox
 mor auth talktalk import-curl --clipboard
-modu auth eeum import-browser firefox
-modu status</code></pre>
+mor auth eeum import-browser firefox
+mor status</code></pre>
           </div>
         </div>
       </div>
@@ -561,7 +561,7 @@ modu status</code></pre>
                 <td>Reliable anonymous sessions · Primary fallback</td>
                 <td>Chat + Web Search</td>
                 <td>—</td>
-                <td><code>adot-all</code></td>
+                <td><code>skt/adot-all</code></td>
               </tr>
               <tr>
                 <td><span class="t-brand"><img src="../assets/eeum-icon.png" alt="Daum EumCube" />Daum EumCube</span></td>
@@ -569,7 +569,7 @@ modu status</code></pre>
                 <td>5 free anonymous turns (unlimited logged-in) · Free TTS/Trends</td>
                 <td><code>auto</code> / <code>speed</code> / <code>balanced</code> / <code>quality</code></td>
                 <td><span class="tag-yes">NC Varco (5 voices)</span></td>
-                <td><code>eeumcube</code>, <code>eeumcube-quality</code></td>
+                <td><code>daum/eeumcube</code>, <code>daum/eeumcube:quality</code></td>
               </tr>
               <tr>
                 <td><span class="t-brand"><img src="../assets/toktok-logo.svg" alt="Kakao Dr.TalkTalk" />Kakao Dr.TalkTalk</span></td>
@@ -580,12 +580,12 @@ modu status</code></pre>
                 <td><code>talktalk</code></td>
               </tr>
               <tr>
-                <td><span class="t-brand"><span style="font-family:var(--mono);color:#a78bfa;">&gt;_</span>modu-auto</span></td>
+                <td><span class="t-brand"><span style="font-family:var(--mono);color:#a78bfa;">&gt;_</span>mor/auto</span></td>
                 <td><span class="tag-yes">Instant</span></td>
                 <td>Automatic 403/429 failover across all 3 providers</td>
                 <td>Auto-mapped</td>
                 <td><span class="tag-yes"><code>/v1/audio/speech</code></span></td>
-                <td><code>modu-auto</code></td>
+                <td><code>mor/auto</code></td>
               </tr>
             </tbody>
           </table>
@@ -602,16 +602,16 @@ modu status</code></pre>
         </div>
         <div class="faq-list">
           <details class="faq" open>
-            <summary>Can I use modu-ai-cli without logging in or paying for API keys?</summary>
+            <summary>Can I use ModooRouter without logging in or paying for API keys?</summary>
             <p>Yes. SKT Adot All chat, Daum EumCube chat (5 anonymous turns), NC Varco Korean TTS, and Daum realtime trends work right after cloning with zero API keys.</p>
           </details>
           <details class="faq">
-            <summary>How does modu-auto automatic fallback work?</summary>
-            <p>When a provider hits HTTP 403 anonymous quota limits or HTTP 429 rate limits, <code>modu-auto</code> seamlessly falls back to the next available provider so your scripts and OpenAI SDK clients keep running.</p>
+            <summary>How does mor/auto automatic fallback work?</summary>
+            <p>When a provider hits HTTP 403 anonymous quota limits or HTTP 429 rate limits, <code>mor/auto</code> seamlessly falls back to the next available provider so your scripts and OpenAI SDK clients keep running.</p>
           </details>
           <details class="faq">
             <summary>Is the free Korean TTS compatible with OpenAI's audio API?</summary>
-            <p>Yes. <code>modu serve</code> exposes <code>POST /v1/audio/speech</code> backed by EumCube's NC Varco Korean voices, working out of the box with the official OpenAI SDKs.</p>
+            <p>Yes. <code>mor serve</code> exposes <code>POST /v1/audio/speech</code> backed by EumCube's NC Varco Korean voices, working out of the box with the official OpenAI SDKs.</p>
           </details>
           <details class="faq">
             <summary>Is this an official SDK from SKT, Daum, or Kakao?</summary>
@@ -649,7 +649,7 @@ modu status</code></pre>
       </div>
 
       <div class="footer-meta">
-        <span>© 2026 modu-ai-cli · MIT License · Unofficial open-source project</span>
+        <span>© 2026 ModooRouter · MIT License · Unofficial open-source project</span>
         <div class="footer-links">
           <a href="../" hreflang="ko">한국어 문서</a>
           <a href="../llms.txt">llms.txt</a>
