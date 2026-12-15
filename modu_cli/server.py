@@ -40,6 +40,8 @@ DEFAULT_PORT = 8790
 MAX_BODY_BYTES = 16 * 1024 * 1024
 MAX_SESSIONS = 500
 MAX_ACTIVITY = 100
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+_PROXY_HEADERS = ("Forwarded", "X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP", "Tailscale-User-Login")
 _TOOL_CALL_TAG_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
 
 # Keep legacy model IDs listed alongside OpenRouter-style canonical IDs for full client compatibility
@@ -407,6 +409,14 @@ def build_models_payload(router: ProviderRouter) -> List[Dict[str, Any]]:
     return data
 
 
+def _host_name(host_header: str) -> str:
+    """Hostname part of a Host header value, lowercased and without port or IPv6 brackets."""
+    h = host_header.strip().lower()
+    if h.startswith("["):
+        return h[1:].split("]", 1)[0]
+    return h.split(":", 1)[0]
+
+
 class ModuGatewayServer(ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -417,9 +427,13 @@ class ModuGatewayServer(ThreadingHTTPServer):
         config_dir: Optional[Path] = None,
         api_key: Optional[str] = None,
         router_factory: Optional[Any] = None,
+        allowed_hosts: Sequence[str] = (),
+        allowed_origins: Sequence[str] = (),
     ) -> None:
         super().__init__(server_address, ModuGatewayHandler)
         self.api_key = api_key
+        self.allowed_hosts = frozenset(_host_name(h) for h in allowed_hosts if h.strip())
+        self.allowed_origins = frozenset(o.strip().rstrip("/").lower() for o in allowed_origins if o.strip())
         self._router_factory = router_factory
         self._shared_router: Optional[ProviderRouter] = None if router_factory else ProviderRouter(config_dir=config_dir)
         self._lock = threading.Lock()
@@ -515,8 +529,40 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         print(f"[{time.strftime('%H:%M:%S')}] {self.address_string()} {format % args}", flush=True)
 
+    def _host_ok(self) -> bool:
+        """Without an API key, only local host names (or configured ones) may reach the server."""
+        srv: ModuGatewayServer = self.server  # type: ignore[assignment]
+        host = self.headers.get("Host")
+        if srv.api_key or not host:
+            return True
+        name = _host_name(host)
+        # host.docker.internal is how local containers (e.g. Open WebUI on Docker Desktop) reach this machine.
+        return name in LOCAL_HOSTS or name == "host.docker.internal" or name in srv.allowed_hosts
+
+    def _origin_ok(self) -> bool:
+        """Browser requests must come from this server's own origin or a configured origin."""
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return True
+        srv: ModuGatewayServer = self.server  # type: ignore[assignment]
+        o = origin.strip().lower()
+        host = (self.headers.get("Host") or "").strip().lower()
+        return o in srv.allowed_origins or (bool(host) and o in (f"http://{host}", f"https://{host}"))
+
+    def _request_allowed(self) -> bool:
+        if not self._host_ok():
+            self._err(403, "Host not allowed. Use an API key or add the host to MODU_ALLOWED_HOSTS.", "invalid_request_error")
+            return False
+        if not self._origin_ok():
+            self._err(403, "Origin not allowed. Add it to MODU_ALLOWED_ORIGINS to call this API from that page.", "invalid_request_error")
+            return False
+        return True
+
     def _cors(self) -> None:
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin")
+        if origin and self._origin_ok():
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, HEAD, OPTIONS")
         self.send_header(
             "Access-Control-Allow-Headers",
@@ -562,6 +608,10 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         if ln < 0 or ln > MAX_BODY_BYTES:
             self._err(413, "Body too large.", "invalid_request_error")
             return None
+        # Browsers can send text/plain or form bodies cross-site without a preflight; JSON cannot.
+        if ln and (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "application/json":
+            self._err(415, "Content-Type must be application/json.", "invalid_request_error")
+            return None
         try:
             obj = json.loads((self.rfile.read(ln) if ln else b"{}").decode("utf-8"))
         except Exception as exc:
@@ -573,12 +623,16 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         return obj
 
     def do_OPTIONS(self) -> None:
+        if not self._request_allowed():
+            return
         self.send_response(204)
         self._cors()
         self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_HEAD(self) -> None:
+        if not self._request_allowed():
+            return
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         self.send_response(200 if path in ("/", "/health", "/v1/health", "/v1/models") else 404)
         self._cors()
@@ -587,7 +641,13 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
 
     def _is_loopback_client(self) -> bool:
         ip = (self.client_address[0] or "").strip()
-        return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+        if ip not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            return False
+        # A local reverse proxy or tunnel relays requests from other machines.
+        if any(self.headers.get(h) for h in _PROXY_HEADERS):
+            return False
+        host = self.headers.get("Host")
+        return not host or _host_name(host) in LOCAL_HOSTS
 
     def _send_html(self, status: int, html: str) -> None:
         raw = html.encode("utf-8")
@@ -602,6 +662,8 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             pass
 
     def do_GET(self) -> None:
+        if not self._request_allowed():
+            return
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         srv: ModuGatewayServer = self.server  # type: ignore[assignment]
         if path == "/dashboard" or (path == "/" and "application/json" not in (self.headers.get("Accept") or "").lower()):
@@ -916,7 +978,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         )
 
     def do_PUT(self) -> None:
-        if not self._auth_ok():
+        if not self._request_allowed() or not self._auth_ok():
             return
         if not self._is_loopback_client():
             self._err(403, "Localhost only.", "invalid_request_error")
@@ -945,7 +1007,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         self._err(404, f"Unknown endpoint: {path}", "invalid_request_error")
 
     def do_DELETE(self) -> None:
-        if not self._auth_ok():
+        if not self._request_allowed() or not self._auth_ok():
             return
         if not self._is_loopback_client():
             self._err(403, "Localhost only.", "invalid_request_error")
@@ -972,7 +1034,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         self._err(404, f"Unknown endpoint: {path}", "invalid_request_error")
 
     def do_POST(self) -> None:
-        if not self._auth_ok():
+        if not self._request_allowed() or not self._auth_ok():
             return
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         srv: ModuGatewayServer = self.server  # type: ignore[assignment]
@@ -1703,7 +1765,12 @@ def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, api_key: Opti
     if host not in ("127.0.0.1", "localhost", "::1") and not key:
         key = f"sk-modu-{secrets.token_urlsafe(24)}"
         auto_gen = True
-    srv = ModuGatewayServer((host, port), api_key=key)
+    srv = ModuGatewayServer(
+        (host, port),
+        api_key=key,
+        allowed_hosts=os.environ.get("MODU_ALLOWED_HOSTS", "").split(","),
+        allowed_origins=os.environ.get("MODU_ALLOWED_ORIGINS", "").split(","),
+    )
     print(f"ModooRouter (모두라우터) v{__version__} 실행 중:", flush=True)
     print(f"  - Dashboard : http://{host}:{port}/", flush=True)
     print(f"  - OpenAI API: http://{host}:{port}/v1", flush=True)
