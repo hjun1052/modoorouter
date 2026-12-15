@@ -291,6 +291,14 @@ class TestCookieSync(CliCase):
         self.assertEqual(self.dest.read_text(encoding="utf-8"), "old-src")
         self.assertEqual(self.dest.with_name(self.dest.name + ".bak").read_text(encoding="utf-8"), "stale")
 
+class TestLaunchers(unittest.TestCase):
+    """CD-16: the Windows shim must start the launcher script, not the package file."""
+
+    def test_modu_cmd_runs_the_launcher_script(self) -> None:
+        text = (ROOT / "bin" / "modu.cmd").read_text(encoding="utf-8")
+        self.assertIn('"%~dp0mor"', text)
+        self.assertNotIn("__main__.py", text)
+
 
 if __name__ == "__main__":
     unittest.main()
