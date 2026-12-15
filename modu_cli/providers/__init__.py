@@ -71,6 +71,17 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "context_length": 32768,
     },
     {
+        "id": "mor/auto:council",
+        "aliases": ["modu/auto:council", "mor-council", "modu-council", "council"],
+        "provider": "council",
+        "mode": "balanced",
+        "owned_by": "modoorouter",
+        "name": "ModooRouter Council (3사 합의 · 교차검증)",
+        "description": "에이닷올·이음큐브·톡톡박사에 동시 질문 후 교차검증해 하나의 완성된 답변으로 종합",
+        "capabilities": ["chat", "search", "reasoning", "fallback"],
+        "context_length": 32768,
+    },
+    {
         "id": "skt/adot-all",
         "aliases": ["adot-all", "adot", "skt/adot"],
         "provider": "adot",
@@ -189,6 +200,9 @@ def resolve_model_spec(model: Optional[str]) -> Tuple[str, str, Optional[List[st
             elif suffix == "race":
                 prov = "race"
                 mode = "speed"
+            elif suffix in ("council", "consensus", "synth"):
+                prov = "council"
+                mode = "balanced"
             return prov, mode, order, f"{e['id']}:{suffix}"
 
     return "auto", "auto", None, "mor/auto"
@@ -572,6 +586,99 @@ class ProviderRouter:
 
         raise ModuAPIError(f"병렬 레이스 모든 프로바이더 실패: {last_err}")
 
+    def council(
+        self,
+        prompt: str,
+        providers: Optional[List[str]] = None,
+        mode: str = "balanced",
+        on_delta: Optional[Callable[[str], None]] = None,
+        on_status: Optional[Callable[[str], None]] = None,
+    ) -> ChatResponse:
+        """2-stage Mixture-of-Agents: query providers in parallel, then cross-verify & synthesize into one answer."""
+        t0 = time.monotonic()
+        targets = providers or self._default_order()
+        if not targets:
+            raise ModuAPIError("합의 모드: 호출 가능한 프로바이더가 없습니다.")
+
+        if on_status:
+            on_status(f"{len(targets)}개 AI에 동시 질문 중 ({', '.join(targets)})...")
+        drafts = self.compare(prompt, providers=targets, mode=mode)
+        ok_drafts = [r for r in drafts if (r.text or "").strip()]
+        attempts = [
+            {
+                "provider": r.provider,
+                "ok": bool((r.text or "").strip()),
+                "latency_ms": r.latency_ms,
+                "error": r.error,
+            }
+            for r in drafts
+        ]
+        if not ok_drafts:
+            errs = "; ".join(f"{r.provider}: {r.error or '빈 응답'}" for r in drafts)
+            raise ModuAPIError(f"합의 모드 모든 프로바이더 실패: {errs}")
+
+        # Single survivor: return directly without wasting a 2nd round-trip
+        if len(ok_drafts) == 1:
+            only = ok_drafts[0]
+            only.model = "mor/auto:council"
+            only.attempts = attempts
+            only.latency_ms = int((time.monotonic() - t0) * 1000)
+            if on_delta and only.text:
+                on_delta(only.text)
+            return only
+
+        # Stage 2: Cross-verify & synthesize drafts into a single cohesive answer
+        if on_status:
+            names = ", ".join(r.provider for r in ok_drafts)
+            on_status(f"{len(ok_drafts)}개 답변({names}) 교차검증 및 종합 중...")
+
+        labels = {"adot": "SKT 에이닷올", "eeum": "다음 이음큐브", "talktalk": "카카오 톡톡박사"}
+        draft_blocks: List[str] = []
+        merged_sources: List[Dict[str, str]] = []
+        seen_urls: set = set()
+        for r in ok_drafts:
+            title = labels.get(r.provider, r.provider)
+            draft_blocks.append(f"### [{title}]\n{r.text.strip()[:3500]}")
+            for src in r.sources or []:
+                u = src.get("url")
+                if u and u not in seen_urls:
+                    seen_urls.add(u)
+                    merged_sources.append(src)
+
+        synth_prompt = (
+            "아래는 같은 질문에 대해 여러 한국 AI가 작성한 초안입니다.\n"
+            "초안들을 교차검증해 가장 정확하고 완성도 높은 **단 하나의 최종 답변**으로 종합하세요.\n"
+            "- 공통으로 일치하는 핵심 사실과 유용한 세부 정보를 자연스럽게 통합하세요.\n"
+            "- 초안 사이에 중요한 사실 충돌이나 불확실한 부분이 있으면 짧게 짚어주세요.\n"
+            "- 초안에 포함된 `[번호](URL)` 형식의 유효한 출처 링크는 가급적 보존하세요.\n"
+            "- '초안을 종합했습니다' 같은 메타 설명 없이 바로 본론으로 답하세요.\n\n"
+            f"[원래 질문]\n{prompt}\n\n"
+            + "\n\n".join(draft_blocks)
+        )
+
+        # Prefer Adot All as synthesizer (fast, no guest turn cap), falling back to remaining healthy providers
+        synth_order = [p for p in ("adot", "eeum", "talktalk") if p in self._default_order()]
+        if not synth_order:
+            synth_order = [ok_drafts[0].provider]
+        synth_chain = [(p, "speed" if p == "eeum" else "auto", "mor/auto:council") for p in synth_order]
+
+        res = self._execute_chain(
+            synth_prompt,
+            synth_chain,
+            on_delta=on_delta,
+            on_status=on_status,
+        )
+        for src in res.sources or []:
+            u = src.get("url")
+            if u and u not in seen_urls:
+                seen_urls.add(u)
+                merged_sources.append(src)
+        res.sources = merged_sources
+        res.model = "mor/auto:council"
+        res.latency_ms = int((time.monotonic() - t0) * 1000)
+        res.attempts = attempts + res.attempts
+        return res
+
     def chat(
         self,
         prompt: str,
@@ -598,6 +705,14 @@ class ProviderRouter:
                     if on_delta and res.text:
                         on_delta(res.text)
                     return res
+                elif mp == "council":
+                    return self.council(
+                        prompt,
+                        providers=self._default_order(fallback_order),
+                        mode=mm if mm != "auto" else "balanced",
+                        on_delta=on_delta,
+                        on_status=on_status,
+                    )
                 else:
                     chain.append((mp, mm if mm != "auto" else mode, cid_label))
             return self._execute_chain(
@@ -621,12 +736,20 @@ class ProviderRouter:
             if morder and not order_override:
                 order_override = morder
 
-        # 3) Parallel race mode
+        # 3) Parallel race & council modes
         if key == "race":
             res = self.race(prompt, providers=self._default_order(order_override), mode=eff_mode)
             if on_delta and res.text:
                 on_delta(res.text)
             return res
+        if key == "council":
+            return self.council(
+                prompt,
+                providers=self._default_order(order_override),
+                mode=eff_mode if eff_mode != "auto" else "balanced",
+                on_delta=on_delta,
+                on_status=on_status,
+            )
 
         # 4) Direct single provider (or single provider + optional fallback when requested)
         if key != "auto":

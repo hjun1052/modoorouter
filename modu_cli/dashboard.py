@@ -501,6 +501,7 @@ _PAGE = r"""<!doctype html>
       'mor/auto:fast': ['빠른 답변', '짧게 조사하고 빨리 답합니다'],
       'mor/auto:deep': ['깊은 조사', '이음큐브로 여러 출처를 먼저 조사합니다'],
       'mor/auto:race': ['가장 빠른 응답', '동시에 묻고 먼저 끝난 답을 씁니다'],
+      'mor/auto:council': ['3사 합의', '여러 AI에 동시에 묻고 교차검증해 하나로 종합합니다'],
       'skt/adot-all': ['에이닷올', '로그인 없이 대화하고 웹을 검색합니다'],
       'daum/eeumcube': ['이음큐브', '질문에 맞춰 조사 깊이를 조절합니다'],
       'daum/eeumcube:speed': ['이음큐브 빠르게', '짧게 조사합니다'],
@@ -539,6 +540,7 @@ _PAGE = r"""<!doctype html>
       'mor/auto:fast': '<path d="M13 3L5 14h6l-1 7 8-11h-6l1-7Z"/>',
       'mor/auto:deep': '<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5M8 11h6M11 8v6"/>',
       'mor/auto:race': '<path d="M4 6h9M4 12h16M4 18h6M17 9l3 3-3 3"/>',
+      'mor/auto:council': '<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="12" r="2.8"/><path d="M8.5 8l7 3M8.5 16l7-3"/>',
     };
     const glyph = (d, size, width) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const COPY_ICON = glyph('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>', 14, 2);

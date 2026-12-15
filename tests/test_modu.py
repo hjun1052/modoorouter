@@ -107,6 +107,38 @@ class TestRouterAndOpenRouterFeatures(unittest.TestCase):
             self.assertEqual(res.provider, "eeum")
             self.assertEqual(res.text, "빠른 답")
 
+    def test_council_synthesizes_multiple_drafts(self) -> None:
+        self.assertEqual(resolve_model_spec("mor/auto:council")[0], "council")
+        with tempfile.TemporaryDirectory() as td:
+            router = ProviderRouter(config_dir=Path(td))
+            adot_calls = []
+
+            def fake_adot(prompt, conversation_id=None, mode="auto", on_delta=None, on_status=None):
+                adot_calls.append(prompt)
+                txt = "최종 합의 답변 [1](https://v.daum.net/1)" if len(adot_calls) > 1 else "에이닷 초안"
+                if on_delta:
+                    on_delta(txt)
+                return ChatResponse(provider="adot", text=txt, latency_ms=20)
+
+            router.adot.chat = fake_adot
+            router.eeum.chat = mock.MagicMock(
+                return_value=ChatResponse(
+                    provider="eeum",
+                    text="이음 초안 [1](https://v.daum.net/1)",
+                    sources=[{"title": "기사", "url": "https://v.daum.net/1"}],
+                    latency_ms=30,
+                )
+            )
+            deltas = []
+            res = router.council("핵심 질문", providers=["adot", "eeum"], on_delta=deltas.append)
+            self.assertEqual(res.model, "mor/auto:council")
+            self.assertIn("최종 합의 답변", res.text)
+            self.assertEqual("".join(deltas), res.text)
+            self.assertEqual(len(adot_calls), 2)
+            self.assertIn("에이닷 초안", adot_calls[1])
+            self.assertIn("이음 초안", adot_calls[1])
+            self.assertEqual(res.sources[0]["url"], "https://v.daum.net/1")
+
     def test_parallel_compare(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             router = ProviderRouter(config_dir=Path(td))

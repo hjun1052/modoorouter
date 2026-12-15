@@ -45,6 +45,7 @@ SUBCOMMANDS = {
     "chat",
     "compare",
     "race",
+    "council",
     "models",
     "trend",
     "tts",
@@ -431,6 +432,53 @@ def _handle_race(router: ProviderRouter, rest: List[str]) -> int:
         return 0
     print(res.text)
     print(_c(f"[race winner: {res.provider} · {res.latency_ms/1000:.1f}s]", "2", sys.stderr), file=sys.stderr)
+    return 0
+
+
+def _handle_council(router: ProviderRouter, rest: List[str]) -> int:
+    p = argparse.ArgumentParser(prog="mor council", description="3사 병렬 질문 후 교차검증·종합 (Mixture-of-Agents)")
+    p.add_argument("prompt", nargs="+", help="질문")
+    p.add_argument("-p", "--providers", help="쉼표로 구분된 프로바이더 목록 (예: adot,eeum,talktalk)")
+    p.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="balanced")
+    p.add_argument("--json", dest="as_json", action="store_true")
+    ns = p.parse_args(rest)
+    provs = [x.strip() for x in ns.providers.split(",") if x.strip()] if ns.providers else None
+
+    if ns.as_json:
+        res = router.council(" ".join(ns.prompt), providers=provs, mode=ns.mode)
+        print(
+            json.dumps(
+                {
+                    "model": res.model,
+                    "synthesizer": res.provider,
+                    "latency_ms": res.latency_ms,
+                    "text": res.text,
+                    "sources": res.sources,
+                    "attempts": res.attempts,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    def on_status(msg: str) -> None:
+        print(_c(f"▸ {msg}", "2", sys.stderr), file=sys.stderr, flush=True)
+
+    streamed = False
+
+    def on_delta(chunk: str) -> None:
+        nonlocal streamed
+        streamed = True
+        sys.stdout.write(chunk)
+        sys.stdout.flush()
+
+    res = router.council(" ".join(ns.prompt), providers=provs, mode=ns.mode, on_delta=on_delta, on_status=on_status)
+    if streamed:
+        print()
+    else:
+        print(res.text)
+    print(_c(f"[council synth: {res.provider} · {res.latency_ms/1000:.1f}s]", "2", sys.stderr), file=sys.stderr)
     return 0
 
 
@@ -1052,6 +1100,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return _handle_compare(router, rest)
             if sub == "race":
                 return _handle_race(router, rest)
+            if sub == "council":
+                return _handle_council(router, rest)
             if sub == "models":
                 return _handle_models(router, rest)
             if sub == "trend":
