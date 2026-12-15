@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
+import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -14,6 +17,7 @@ from unittest import mock
 
 from modu_cli.cdp_auth import encode_ws_text_frame, filter_cookies_for_domains
 from modu_cli.cli import _attach_files
+from modu_cli.dashboard import render_dashboard_html
 from modu_cli.mcp_server import ModuMCPServer, install_mcp_clients, mcp_clients_status, uninstall_mcp_clients
 from modu_cli.providers import (
     ChatResponse,
@@ -204,7 +208,9 @@ class TestUnifiedGatewayAndMCP(unittest.TestCase):
 
         req_st = urllib.request.Request(self._url("/v1/stats"), headers={"Authorization": "Bearer k"})
         with urllib.request.urlopen(req_st) as r:
-            self.assertIn("adot", json.loads(r.read())["providers"])
+            d_st = json.loads(r.read())
+            self.assertIn("adot", d_st["providers"])
+            self.assertEqual(d_st["fallback_order"], self.router._default_order())
 
         # Embedded local web dashboard
         with urllib.request.urlopen(self._url("/")) as r:
@@ -288,6 +294,34 @@ class TestUnifiedGatewayAndMCP(unittest.TestCase):
                 self.assertTrue(mcp_clients_status()[0][1])
                 self.assertEqual(uninstall_mcp_clients(["cursor"])[0][1], "removed")
                 self.assertFalse(mcp_clients_status()[0][1])
+
+
+class TestDashboard(unittest.TestCase):
+    def test_placeholders_are_filled(self) -> None:
+        self.assertNotRegex(render_dashboard_html(), r"__[A-Z_]+__")
+        self.assertIn("KEY_REQUIRED = true", render_dashboard_html(api_key_required=True))
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_answer_markdown_is_escaped_and_formatted(self) -> None:
+        html = render_dashboard_html()
+        md_js = re.search(r"// md:start.*?\n(.*?)// md:end", html, re.S).group(1)  # type: ignore[union-attr]
+        cases = [
+            ("<img src=x onerror=alert(1)>", "<p>&lt;img src=x onerror=alert(1)&gt;</p>"),
+            ("[x](javascript:alert(1))", "<p>[x](javascript:alert(1))</p>"),
+            ('[x](https://a.b/"onclick="y)', '<p><a href="https://a.b/&quot;onclick=&quot;y" target="_blank" rel="noopener noreferrer">x</a></p>'),
+            ("**굵게**와 `a*b*c`", "<p><strong>굵게</strong>와 <code>a*b*c</code></p>"),
+            ("3 * 4 * 5", "<p>3 * 4 * 5</p>"),
+            ("# 제목\n본문", "<h3>제목</h3><p>본문</p>"),
+            ("- a\n  - b\n- c", "<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>"),
+            ("1. a\n\n2. b", '<ol start="1"><li>a</li><li>b</li></ol>'),
+            ("|a|b|\n|-|-|\n|<i>|2|", '<div class="tbl"><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>&lt;i&gt;</td><td>2</td></tr></tbody></table></div>'),
+            ("```js\n<b>\n", "<pre><code>&lt;b&gt;\n</code></pre>"),
+            ("---", "<hr>"),
+        ]
+        script = md_js + "\nconsole.log(JSON.stringify(" + json.dumps([c[0] for c in cases]) + ".map(md)));"
+        out = subprocess.run(["node", "-"], input=script.encode("utf-8"), capture_output=True, check=True, timeout=30).stdout
+        for (src, want), got in zip(cases, json.loads(out.decode("utf-8"))):
+            self.assertEqual(got, want, src)
 
 
 if __name__ == "__main__":

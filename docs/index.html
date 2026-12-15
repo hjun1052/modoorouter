@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="google-site-verification" content="XGrhtRwms4tTW7HyaE7XHIc2gG5BI-7yCKSFDv74REA" />
   <title>모두라우터 (ModooRouter) — 한국 무료 AI 통합 API · OpenAI 호환 게이트웨이 · 무료 한국어 TTS API · CLI · MCP</title>
   <meta name="description" content="SKT 에이닷올 무료 API, 다음 이음큐브 무료 API·한국어 TTS API, 카카오 톡톡박사를 하나의 OpenRouter급 OpenAI 호환 API(:8790), 로컬 웹 대시보드, CLI, MCP 서버로 통합하는 의존성 0개 오픈소스 라우터입니다." />
@@ -17,7 +18,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192x192.png?v=3" />
   <link rel="shortcut icon" href="favicon.ico?v=3" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=3" />
-  <link rel="stylesheet" href="assets/style.css" />
+  <link rel="stylesheet" href="assets/style.css?v=4" />
 
   <!-- Open Graph / Twitter -->
   <meta property="og:type" content="website" />
@@ -50,7 +51,13 @@
       {
         "@type": "SoftwareApplication",
         "name": "모두라우터 (ModooRouter)",
-        "alternateName": ["ModooRouter", "모두라우터", "모두의 AI CLI", "modu-ai-cli", "modu"],
+        "alternateName": [
+          "ModooRouter",
+          "모두라우터",
+          "모두의 AI CLI",
+          "modu-ai-cli",
+          "modu"
+        ],
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Linux, Windows",
         "programmingLanguage": "Python",
@@ -59,7 +66,11 @@
         "url": "https://hjun1052.github.io/modoorouter/",
         "downloadUrl": "https://github.com/hjun1052/modoorouter/releases",
         "codeRepository": "https://github.com/hjun1052/modoorouter",
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "KRW"
+        },
         "description": "한국 모두의 AI 3사(SKT 에이닷올, 다음 이음큐브, 카카오 톡톡박사)를 자동 폴백 OpenAI 호환 게이트웨이, 병렬 비교 CLI, 무료 한국어 TTS, MCP 서버로 통합합니다."
       },
       {
@@ -67,9 +78,21 @@
         "name": "모두라우터 (ModooRouter) 한 줄 설치 및 실행 방법",
         "description": "Python 3.9 이상 환경에서 외부 패키지 설치 없이 모두라우터(ModooRouter)를 바로 설치하고 실행하는 방법",
         "step": [
-          { "@type": "HowToStep", "name": "저장소 클론 및 심볼릭 링크 생성", "text": "curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash" },
-          { "@type": "HowToStep", "name": "무로그인 즉시 질문 및 병렬 비교", "text": "mor \"오늘 서울 날씨 요약해줘\" 또는 mor compare \"양자컴퓨터 쉽게 설명해줘\"" },
-          { "@type": "HowToStep", "name": "OpenAI 호환 서버 및 MCP 연동", "text": "mor serve --port 8790 또는 mor mcp install 실행" }
+          {
+            "@type": "HowToStep",
+            "name": "설치 명령 실행",
+            "text": "curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash"
+          },
+          {
+            "@type": "HowToStep",
+            "name": "무로그인 즉시 질문 및 병렬 비교",
+            "text": "mor \"오늘 서울 날씨 요약해줘\" 또는 mor compare \"양자컴퓨터 쉽게 설명해줘\""
+          },
+          {
+            "@type": "HowToStep",
+            "name": "OpenAI 호환 서버 및 MCP 연동",
+            "text": "mor serve --port 8790 또는 mor mcp install 실행"
+          }
         ]
       },
       {
@@ -77,33 +100,51 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "모두의 AI CLI는 로그인이나 API 키 없이 바로 쓸 수 있나요?",
-            "acceptedAnswer": { "@type": "Answer", "text": "네. SKT 에이닷올 대화, 다음 이음큐브 대화(익명 5회), NC 바르코 한국어 TTS, 다음 실시간 트렌드는 로그인과 API 키 없이 즉시 무료로 사용할 수 있습니다. 로그인하면 이음큐브 한도 해제와 카카오 톡톡박사 연동까지 가능합니다." }
+            "name": "로그인이나 API 키 없이 바로 쓸 수 있나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "네. 에이닷올 대화, 한국어 음성, 다음 실시간 트렌드는 설치 후 바로 쓸 수 있습니다. 이음큐브 대화는 로그인 없이 5회까지 됩니다. 톡톡박사는 카카오 로그인이 필요합니다."
+            }
           },
           {
             "@type": "Question",
-            "name": "mor/auto 자동 폴백은 어떻게 동작하나요?",
-            "acceptedAnswer": { "@type": "Answer", "text": "기본 모델인 mor/auto로 요청하면 설정된 우선순위에 따라 SKT 에이닷올, 다음 이음큐브, 카카오 톡톡박사에 순차 라우팅하며, 특정 서비스에서 익명 한도 초과(403)나 속도 제한(429)이 발생하면 자동으로 다음 프로바이더로 무중단 전환합니다." }
+            "name": "mor/auto는 어떤 순서로 AI를 고르나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "기본 순서는 에이닷올, 이음큐브, 톡톡박사입니다. 로그인하지 않은 톡톡박사는 건너뜁니다. 한도 초과(403), 속도 제한(429), 서버 오류가 발생하면 다음 순서로 넘어갑니다. 막힌 곳은 잠시 제외했다가 다시 시도합니다."
+            }
           },
           {
             "@type": "Question",
-            "name": "무료 한국어 TTS는 OpenAI SDK와 호환되나요?",
-            "acceptedAnswer": { "@type": "Answer", "text": "네. mor serve 실행 시 POST /v1/audio/speech 엔드포인트를 제공하므로 기존 OpenAI Python/Node SDK에서 base_url만 http://127.0.0.1:8790/v1로 바꾸면 이음큐브 NC 바르코 5종 한국어 음성을 무료 MP3로 생성할 수 있습니다." }
+            "name": "한국어 음성을 OpenAI SDK로 만들 수 있나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "네. mor serve를 실행하고 base_url만 바꾸면 됩니다. 주소는 POST /v1/audio/speech입니다. alloy, nova 같은 OpenAI 목소리 이름을 그대로 써도 한국어 목소리로 연결됩니다."
+            }
           },
           {
             "@type": "Question",
-            "name": "Claude Desktop이나 Cursor에서 MCP로 연결할 수 있나요?",
-            "acceptedAnswer": { "@type": "Answer", "text": "mor mcp install 명령 한 줄로 Claude Desktop, Cursor 등 MCP 클라이언트에 자동 등록됩니다. 등록 후 modu_ask, modu_compare, modu_tts, modu_trend 4개 도구를 에이전트에서 바로 호출할 수 있습니다." }
+            "name": "MCP로 어떤 도구를 쓸 수 있나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "modu_chat, modu_compare, modu_models, modu_trend, modu_tts 다섯 가지입니다. mor mcp install을 실행하면 한 번에 등록됩니다."
+            }
           },
           {
             "@type": "Question",
-            "name": "기존 adot-all-cli나 eeumcube-cli 로그인 세션을 그대로 가져올 수 있나요?",
-            "acceptedAnswer": { "@type": "Answer", "text": "네. mor auth sync 명령을 실행하면 로컬의 ~/.config/adot-cli 및 ~/.config/eeumcube-cli에 저장된 세션을 자동으로 가져옵니다. 또한 mor auth <provider> import-curl --clipboard나 Firefox 쿠키 추출도 지원합니다." }
+            "name": "Windows에서도 쓸 수 있나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "네. macOS, Linux, Windows를 모두 지원합니다. mor service install을 실행하면 컴퓨터를 켤 때 자동으로 시작됩니다."
+            }
           },
           {
             "@type": "Question",
-            "name": "macOS, Linux, Windows 모두 지원하나요?",
-            "acceptedAnswer": { "@type": "Answer", "text": "네. Python 3.9+ 표준 라이브러리만 사용하여 외부 패키지 설치가 필요 없으며, mor service install 명령으로 macOS launchd, Linux systemd, Windows Task Scheduler 백그라운드 데몬을 자동 등록할 수 있습니다." }
+            "name": "공식 프로젝트인가요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "아닙니다. 개인이 만든 비공식 오픈소스이며 SK텔레콤, 다음, 카카오와 제휴 관계가 없습니다. 각 서비스의 이용약관을 지키는 범위에서 사용해 주시기 바랍니다."
+            }
           }
         ]
       }
@@ -112,723 +153,196 @@
   </script>
 </head>
 <body>
-  <div class="bg-mesh" aria-hidden="true"></div>
-  <div class="bg-grid" aria-hidden="true"></div>
-
-  <!-- Sticky Glass Navbar -->
-  <header class="nav-wrap">
-    <div class="container nav">
-      <details class="suite-switcher">
-        <summary aria-label="CLI 제품 전환 메뉴">
-          <img src="assets/modoo-logo.svg" alt="ModooRouter" style="width:30px;height:30px;border-radius:8px;display:block;" />
-          <span>모두라우터</span>
-          <span class="brand-sub">v0.4.0</span>
-          <svg class="suite-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-        </summary>
-        <div class="suite-menu" role="menu">
-          <div class="suite-menu-head">한국 모두의 AI 패밀리</div>
-          <a class="suite-item active" href="https://hjun1052.github.io/modoorouter/" role="menuitem">
-            <span class="suite-ico" style="padding:0;overflow:hidden;border:none;"><img src="assets/modoo-logo.svg" alt="ModooRouter" style="width:34px;height:34px;" /></span>
-            <span class="suite-info">
-              <strong>모두라우터 (ModooRouter) <span class="suite-cur">현재</span></strong>
-              <span>3사 통합 OpenAI API · 웹 대시보드 · CLI</span>
-            </span>
-          </a>
-          <a class="suite-item" href="https://hjun1052.github.io/adot-all-cli/" role="menuitem">
-            <span class="suite-ico"><img class="adot-mini" src="assets/adot-logo.svg" alt="에이닷올" /></span>
-            <span class="suite-info">
-              <strong>에이닷올 CLI</strong>
-              <span>SKT 에이닷올 전용 · 노트 · 통화 · 9종 MCP</span>
-            </span>
-          </a>
-          <a class="suite-item" href="https://hjun1052.github.io/eeumcube-cli/" role="menuitem">
-            <span class="suite-ico"><img src="assets/eeum-icon.png" alt="이음큐브" /></span>
-            <span class="suite-info">
-              <strong>이음큐브 CLI</strong>
-              <span>다음 이음큐브 전용 · 4단계 조사 · 무료 TTS</span>
-            </span>
-          </a>
-        </div>
-      </details>
-      <nav class="nav-links" aria-label="주요 섹션">
-        <a href="#providers">3사 프로바이더</a>
-        <a href="#architecture">아키텍처</a>
-        <a href="#features">핵심 기능</a>
-        <a href="#quickstart">설치 · SDK</a>
-        <a href="#compare">비교표</a>
-        <a href="#faq">FAQ</a>
-      </nav>
-      <div class="nav-actions">
-        <a class="pill-btn" href="en/" hreflang="en">EN</a>
-        <a class="pill-btn primary" href="https://github.com/hjun1052/modoorouter" target="_blank" rel="noopener">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.11.78-.25.78-.55v-2.1c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.05 11.05 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
-          GitHub
-        </a>
-      </div>
-    </div>
+  <header class="wrap top">
+    <a class="brand" href="#top">
+      <svg width="30" height="27" viewBox="16 20 96 86" fill="none" aria-hidden="true" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+        <defs>
+          <linearGradient id="l1" x1="30" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#6366F1"/></linearGradient>
+          <linearGradient id="l2" x1="64" y1="48" x2="64" y2="96" gradientUnits="userSpaceOnUse"><stop stop-color="#A855F7"/><stop offset="1" stop-color="#FB7185"/></linearGradient>
+          <linearGradient id="l3" x1="98" y1="94" x2="64" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#FACC15"/><stop offset="1" stop-color="#FB7185"/></linearGradient>
+        </defs>
+        <path d="M30 92V46c0-9 10-13 17-7l17 16" stroke="url(#l1)"/>
+        <path d="M98 92V46c0-9-10-13-17-7L64 55" stroke="url(#l3)"/>
+        <path d="M64 55v39" stroke="url(#l2)"/>
+      </svg>
+      모두라우터
+    </a>
+    <nav aria-label="주 메뉴">
+        <a class="sec" href="#compare">서비스 비교</a>
+        <a class="sec" href="#use">사용법</a>
+        <a class="sec" href="#faq">질문</a>
+        <a href="en/" hreflang="en" lang="en">English</a>
+        <a href="https://github.com/hjun1052/modoorouter">GitHub</a>
+    </nav>
   </header>
 
   <main id="top">
-    <!-- Hero -->
-    <section class="hero">
-      <div class="container">
-        <div class="eyebrow">
-          <span class="eyebrow-dot" aria-hidden="true"></span>
-          <span>Python 3.9+ 의존성 0개 · macOS / Linux / Windows · MIT 오픈소스</span>
+    <div class="wrap hero">
+      <div>
+        <h1>모두의 AI 세 곳을<br />API 하나로</h1>
+        <p class="lead">모두라우터는 SKT 에이닷올, 다음 이음큐브, 카카오 톡톡박사를 OpenAI 호환 API 하나로 연결합니다. 한 곳이 막히면 다른 곳이 이어서 답합니다.</p>
+        <div class="install" role="group" aria-label="설치 명령" data-tabs>
+          <div class="tabs"><button type="button" aria-pressed="true">macOS, Linux</button><button type="button" aria-pressed="false">Windows</button></div>
+          <div data-pane><div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code>curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash</code></pre></div></div>
+          <div data-pane><div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code>irm https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.ps1 | iex</code></pre></div></div>
         </div>
-
-        <h1>
-          한국 무료 AI 3사를 잇는<br />
-          <span class="grad-text">모두라우터 (ModooRouter)</span>
-        </h1>
-
-        <p class="hero-lead">
-          <strong>SKT 에이닷올</strong>, <strong>다음 이음큐브</strong>, <strong>카카오 톡톡박사</strong>를
-          단 하나의 <strong>OpenRouter급 무료 OpenAI 호환 API(:8790)</strong>, <strong>로컬 웹 대시보드</strong>,
-          <strong>무료 한국어 NC 바르코 TTS API</strong>, <strong>CLI &amp; MCP</strong>로 통합합니다.
-        </p>
-
-        <!-- 3-Brand Official SVG Convergence Dock -->
-        <div class="logo-dock" aria-label="통합 지원 서비스 공식 로고">
-          <a class="dock-item adot" href="#providers">
-            <img class="dock-logo-adot" src="assets/adot-logo.svg" alt="SKT 에이닷올 공식 로고" />
-          </a>
-          <a class="dock-item eeum" href="#providers">
-            <img class="dock-logo-adot" src="assets/eeum-dark-logo.svg" alt="다음 이음큐브 공식 다크모드 로고" />
-          </a>
-          <a class="dock-item toktok" href="#providers">
-            <img class="dock-logo-adot" src="assets/toktok-logo.svg" alt="카카오 톡톡박사 공식 로고" />
-          </a>
-          <span class="dock-arrow" aria-hidden="true">━━▶</span>
-          <span class="dock-core">
-            <img src="assets/modoo-logo.svg" alt="ModooRouter" style="width:24px;height:24px;border-radius:6px;" />
-            <span>ModooRouter</span>
-          </span>
-        </div>
-
-        <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/hjun1052/modoorouter/releases" target="_blank" rel="noopener">릴리즈 v0.4.0</a>
-          <a class="btn btn-ghost" href="#compare">3사 API · 기능 비교표</a>
-        </div>
-
-        <div class="quick-cmd">
-          <span class="prompt">$</span>
-          <code id="hero-install-cmd">curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash</code>
-          <button class="copy-mini" type="button" data-copy-target="hero-install-cmd">복사</button>
-        </div>
-
-        <!-- Interactive Hero Terminal -->
-        <div class="terminal-shell" role="region" aria-label="모두의 AI CLI 실행 예시">
-          <div class="terminal-top">
-            <div class="traffic" aria-hidden="true"><span></span><span></span><span></span></div>
-            <div class="term-tabs" role="tablist">
-              <button class="term-tab active" type="button" role="tab" aria-selected="true" data-term="compare">mor compare</button>
-              <button class="term-tab" type="button" role="tab" aria-selected="false" data-term="tts">mor tts</button>
-              <button class="term-tab" type="button" role="tab" aria-selected="false" data-term="serve">mor serve</button>
-              <button class="term-tab" type="button" role="tab" aria-selected="false" data-term="mcp">mor mcp</button>
-            </div>
-          </div>
-
-          <div class="term-body">
-            <div class="term-pane active" data-term-pane="compare">
-              <div><span class="t-p">$</span> <span class="t-cmd">mor compare "양자컴퓨터를 초등학생도 이해하게 두 문장으로 설명해줘"</span></div>
-              <div class="t-dim">▸ 2개 프로바이더 병렬 스트리밍 중... (adot, eeum)</div>
-              <br />
-              <div><span class="t-adot">━━ [SKT 에이닷올 · A.ll]</span> <span class="t-dim">(1.4s · 무로그인)</span></div>
-              <div>일반 컴퓨터가 미로에서 한 길씩 차례로 찾는다면, 양자컴퓨터는 여러 길을 한꺼번에 동시에 탐색하는 마법의 컴퓨터예요.</div>
-              <div>그래서 아주 복잡한 암호 풀기나 신약 개발처럼 시간이 오래 걸리는 문제를 눈 깜짝할 사이에 풀어낼 수 있답니다.</div>
-              <br />
-              <div><span class="t-eeum">━━ [다음 이음큐브 · EumCube]</span> <span class="t-dim">(1.9s · speed 모드)</span></div>
-              <div>일반 컴퓨터가 동전의 앞면이나 뒷면 중 하나만 계산할 때, 양자컴퓨터는 동전이 빙글빙글 돌면서 앞·뒷면을 동시에 계산하는 원리를 써요.</div>
-              <div>덕분에 수많은 경우의 수를 한 번에 비교해서 정답을 엄청나게 빠르게 찾아낼 수 있어요.</div>
-            </div>
-
-            <div class="term-pane" data-term-pane="tts">
-              <div><span class="t-p">$</span> <span class="t-cmd">mor tts "안녕하세요, 모두의 AI CLI 무료 한국어 음성 합성입니다." -v mina -o hello.mp3</span></div>
-              <div class="t-dim">▸ Provider: 다음 이음큐브 (NC 바르코 TTS · 무로그인 무료)</div>
-              <div class="t-dim">▸ Voice: mina (부드러운 여성) · Format: MP3</div>
-              <div><span class="t-ok">✓ 저장 완료:</span> ./hello.mp3 (42.8 KB · 0.64s)</div>
-              <br />
-              <div><span class="t-p">$</span> <span class="t-cmd">mor trend</span></div>
-              <div><span class="t-eeum">━━ 다음 실시간 트렌드 TOP 3</span></div>
-              <div>  1. 한국 모두의 AI 서비스 비교  2. 오픈소스 MCP 서버  3. 파이썬 무료 TTS</div>
-            </div>
-
-            <div class="term-pane" data-term-pane="serve">
-              <div><span class="t-p">$</span> <span class="t-cmd">mor serve --port 8790</span></div>
-              <div><span class="t-ok">● 모두의 AI 통합 OpenAI 게이트웨이 실행 중:</span> http://127.0.0.1:8790/v1</div>
-              <div class="t-dim">   Models : mor/auto, mor/auto:fast, mor/auto:deep, mor/auto:race, skt/adot-all, daum/eeumcube:quality</div>
-              <div class="t-dim">   APIs   : /v1/chat/completions · /v1/responses · /v1/compare · /v1/audio/speech · /v1/stats</div>
-              <div class="t-dim">   Trends : GET  /v1/trends (다음 실시간 트렌드)</div>
-              <br />
-              <div><span class="t-dim">[INFO] POST /v1/chat/completions model=mor/auto →</span> <span class="t-eeum">eeum(403 한도초과)</span> → <span class="t-adot">adot 자동 폴백 200 OK</span></div>
-            </div>
-
-            <div class="term-pane" data-term-pane="mcp">
-              <div><span class="t-p">$</span> <span class="t-cmd">mor mcp install</span></div>
-              <div><span class="t-ok">✓ Claude Desktop</span> 설정 등록 완료 (~/.config/Claude/claude_desktop_config.json)</div>
-              <div><span class="t-ok">✓ Cursor</span> MCP 설정 등록 완료 (~/.cursor/mcp.json)</div>
-              <div class="t-dim">   등록된 도구: modu_ask · modu_compare · modu_tts · modu_trend</div>
-              <br />
-              <div><span class="t-p">$</span> <span class="t-cmd">mor service install</span></div>
-              <div><span class="t-ok">✓ 백그라운드 데몬 등록 완료</span> (macOS launchd / Linux systemd / Windows Task Scheduler)</div>
-            </div>
-          </div>
-        </div>
+        <p class="note">무료 오픈소스입니다. Python 3.9 이상만 있으면 됩니다.</p>
       </div>
-    </section>
 
-    <!-- 3-Provider Showcase with Real Logos -->
-    <section class="section" id="providers">
-      <div class="container">
-        <div class="section-head">
-          <span class="section-tag">3 Providers · 1 Interface</span>
-          <h2>한국 대표 모두의 AI 3사를 한곳에</h2>
-          <p>각 서비스마다 다른 웹사이트, 로그인 방식, API 프로토콜을 <code>modu</code>가 하나의 표준 인터페이스로 추상화했습니다.</p>
-        </div>
-
-        <div class="provider-grid">
-          <!-- SKT Adot All -->
-          <article class="p-card adot">
-            <div class="p-logo-row">
-              <div class="p-logo-box">
-                <img class="adot-svg" src="assets/adot-logo.svg" alt="SKT 에이닷올 공식 심볼 A.ll" />
-              </div>
-              <span class="p-badge free">무로그인 즉시 사용</span>
-            </div>
-            <h3>SKT 에이닷올 (A.ll)</h3>
-            <p class="p-desc"><code>all.adot.ai</code> 기반 SK텔레콤의 한국형 범용 AI. 익명 세션이 매우 안정적이어서 자동 폴백의 든든한 기본 엔진 역할을 합니다.</p>
-            <ul class="p-list">
-              <li>로그인 없이 즉시 대화·웹 검색 스트리밍 지원</li>
-              <li>익명 한도 403/429 없이 가장 안정적인 응답</li>
-              <li>OpenAI 모델 ID: <code>adot-all</code></li>
-              <li>로그인 세션 연동 시 개인 대화·노트·통화 내역 확장</li>
-            </ul>
-            <div class="p-cmd">$ mor -p adot "SKT 에이닷올 특징 요약"</div>
-            <a class="p-link" href="https://hjun1052.github.io/adot-all-cli/" target="_blank" rel="noopener">단독 CLI (adot-all-cli) 문서 보기 →</a>
-          </article>
-
-          <!-- Daum EumCube -->
-          <article class="p-card eeum">
-            <div class="p-logo-row">
-              <div class="p-logo-box">
-                <img class="adot-svg" src="assets/eeum-dark-logo.svg" alt="다음 이음큐브 공식 로고" />
-              </div>
-              <span class="p-badge free">무료 TTS · 트렌드</span>
-            </div>
-            <h3>다음 이음큐브 (EumCube)</h3>
-            <p class="p-desc"><code>eeumcube.daum.net</code> 기반 검색·조사 특화 AI. 4단계 조사 모드와 무제한 무료 한국어 NC 바르코 TTS가 강점입니다.</p>
-            <ul class="p-list">
-              <li>4단계 조사 모드: <code>auto</code> · <code>speed</code> · <code>balanced</code> · <code>quality</code></li>
-              <li>무로그인 무료 한국어 TTS 5종 보이스 (MP3 다운로드)</li>
-              <li>무로그인 다음 실시간 검색 트렌드 조회 (<code>mor trend</code>)</li>
-              <li>OpenAI 모델 ID: <code>eeumcube</code> / <code>eeumcube-quality</code></li>
-            </ul>
-            <div class="p-cmd">$ mor -p eeum -m quality "2026 AI 반도체 동향"</div>
-            <a class="p-link" href="https://hjun1052.github.io/eeumcube-cli/" target="_blank" rel="noopener">단독 CLI (eeumcube-cli) 문서 보기 →</a>
-          </article>
-
-          <!-- Kakao Dr.TalkTalk -->
-          <article class="p-card toktok">
-            <div class="p-logo-row">
-              <div class="p-logo-box">
-                <img class="adot-svg" src="assets/toktok-logo.svg" alt="카카오 톡톡박사 공식 로고" />
-              </div>
-              <span class="p-badge">카카오 쿠키 연동</span>
-            </div>
-            <h3>카카오 톡톡박사 (ai4all)</h3>
-            <p class="p-desc"><code>ai4all.kakao.com</code> 기반 카카오의 개인화 AI 비서. 브라우저 cURL 복사 한 번으로 터미널과 OpenAI SDK에 즉시 연결됩니다.</p>
-            <ul class="p-list">
-              <li><code>mor auth talktalk import-curl --clipboard</code> 원클릭 등록</li>
-              <li>카카오 톡톡박사 개인화 메모리 및 예약 브리핑 API 연동</li>
-              <li><code>mor compare</code>에서 에이닷올·이음큐브와 동시 비교</li>
-              <li>OpenAI 모델 ID: <code>talktalk</code></li>
-            </ul>
-            <div class="p-cmd">$ mor -p talktalk "오늘 일정 브리핑 정리해줘"</div>
-            <a class="p-link" href="#quickstart">쿠키 연동 방법 바로가기 →</a>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- Architecture Diagram -->
-    <section class="section" id="architecture">
-      <div class="container">
-        <div class="section-head">
-          <span class="section-tag">Unified Gateway Architecture</span>
-          <h2>모든 AI 클라이언트와 3사 백엔드를 잇는 로컬 라우터</h2>
-          <p>터미널, OpenAI SDK, Open WebUI, Claude Desktop, Cursor 어디서든 동일한 표준 프로토콜로 한국 모두의 AI를 호출합니다.</p>
-        </div>
-
-        <div class="arch-card" style="padding:16px;overflow:hidden;">
-          <img src="assets/dashboard.jpg" alt="ModooRouter OpenRouter 스타일 로컬 웹 대시보드 실제 화면" style="width:100%;height:auto;border-radius:14px;display:block;border:1px solid rgba(255,255,255,0.08);" loading="lazy" />
-        </div>
-        <div class="arch-card" style="margin-top:20px;">
-          <svg viewBox="0 0 1040 310" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="modu-ai-cli 통합 라우터 아키텍처 다이어그램">
-            <defs>
-              <linearGradient id="hubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.28"/>
-                <stop offset="50%" stop-color="#8B5CF6" stop-opacity="0.24"/>
-                <stop offset="100%" stop-color="#FF5B77" stop-opacity="0.22"/>
-              </linearGradient>
-              <linearGradient id="hubStroke" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#60A5FA"/>
-                <stop offset="50%" stop-color="#A78BFA"/>
-                <stop offset="100%" stop-color="#FB7185"/>
-              </linearGradient>
-            </defs>
-
-            <!-- Connectors Left -> Hub -->
-            <g stroke="#475569" stroke-width="2" fill="none" stroke-dasharray="5 5">
-              <path d="M270 62 C335 62, 335 155, 385 155"/>
-              <path d="M270 155 L385 155"/>
-              <path d="M270 248 C335 248, 335 155, 385 155"/>
-            </g>
-
-            <!-- Connectors Hub -> Right -->
-            <g stroke-width="2.2" fill="none">
-              <path d="M655 155 C710 155, 710 62, 770 62" stroke="#60A5FA"/>
-              <path d="M655 155 L770 155" stroke="#FB7185"/>
-              <path d="M655 155 C710 155, 710 248, 770 248" stroke="#FACC15"/>
-            </g>
-
-            <!-- Left Clients -->
-            <g>
-              <rect x="20" y="26" width="250" height="72" rx="14" fill="#0D1322" stroke="rgba(255,255,255,0.14)"/>
-              <text x="42" y="56" fill="#F8FAFC" font-size="15" font-weight="700" font-family="sans-serif">Terminal CLI / REPL</text>
-              <text x="42" y="79" fill="#94A3B8" font-size="12" font-family="monospace">modu · compare · tts · trend</text>
-
-              <rect x="20" y="119" width="250" height="72" rx="14" fill="#0D1322" stroke="rgba(255,255,255,0.14)"/>
-              <text x="42" y="149" fill="#F8FAFC" font-size="15" font-weight="700" font-family="sans-serif">OpenAI SDK · WebUI</text>
-              <text x="42" y="172" fill="#94A3B8" font-size="12" font-family="monospace">http://127.0.0.1:8790/v1</text>
-
-              <rect x="20" y="212" width="250" height="72" rx="14" fill="#0D1322" stroke="rgba(255,255,255,0.14)"/>
-              <text x="42" y="242" fill="#F8FAFC" font-size="15" font-weight="700" font-family="sans-serif">Claude Desktop · Cursor</text>
-              <text x="42" y="265" fill="#94A3B8" font-size="12" font-family="monospace">MCP stdio (4 unified tools)</text>
-            </g>
-
-            <!-- Center Hub -->
-            <g>
-              <rect x="385" y="58" width="270" height="194" rx="22" fill="url(#hubGrad)" stroke="url(#hubStroke)" stroke-width="2"/>
-              <text x="520" y="106" text-anchor="middle" fill="#FFFFFF" font-size="22" font-weight="800" font-family="monospace">&gt;_ modu-ai-cli</text>
-              <text x="520" y="132" text-anchor="middle" fill="#CBD5E1" font-size="13" font-family="sans-serif">Pure Python 3.9+ · Zero Deps</text>
-              <rect x="415" y="152" width="210" height="28" rx="8" fill="rgba(6,8,15,0.65)" stroke="rgba(255,255,255,0.12)"/>
-              <text x="520" y="171" text-anchor="middle" fill="#93C5FD" font-size="12" font-family="monospace">mor/auto 403/429 자동 폴백</text>
-              <rect x="415" y="190" width="210" height="28" rx="8" fill="rgba(6,8,15,0.65)" stroke="rgba(255,255,255,0.12)"/>
-              <text x="520" y="209" text-anchor="middle" fill="#F9A8D4" font-size="12" font-family="monospace">/v1/chat · /v1/audio/speech</text>
-            </g>
-
-            <!-- Right Providers -->
-            <g>
-              <rect x="770" y="26" width="250" height="72" rx="14" fill="#0D1322" stroke="rgba(96,165,250,0.45)"/>
-              <text x="792" y="56" fill="#93C5FD" font-size="15" font-weight="800" font-family="sans-serif">SKT 에이닷올 (A.ll)</text>
-              <text x="792" y="79" fill="#94A3B8" font-size="12" font-family="monospace">all.adot.ai · 무로그인 안정</text>
-
-              <rect x="770" y="119" width="250" height="72" rx="14" fill="#0D1322" stroke="rgba(251,113,133,0.45)"/>
-              <text x="792" y="149" fill="#FDA4AF" font-size="15" font-weight="800" font-family="sans-serif">다음 이음큐브 (EumCube)</text>
-              <text x="792" y="172" fill="#94A3B8" font-size="12" font-family="monospace">4단계 조사 · NC 바르코 TTS</text>
-
-              <rect x="770" y="212" width="250" height="72" rx="14" fill="#0D1322" stroke="rgba(250,204,21,0.45)"/>
-              <text x="792" y="242" fill="#FDE047" font-size="15" font-weight="800" font-family="sans-serif">카카오 톡톡박사 (ai4all)</text>
-              <text x="792" y="265" fill="#94A3B8" font-size="12" font-family="monospace">ai4all.kakao.com · 메모리</text>
-            </g>
+      <div class="route" id="route" role="group" aria-label="자동 전환 체험">
+        <div class="route-map">
+          <div class="route-from">내 앱<code>mor/auto</code></div>
+          <svg class="route-lines" viewBox="0 0 100 300" preserveAspectRatio="none" aria-hidden="true">
+            <path class="active" d="M0 150C60 150 40 46 100 46"/>
+            <path d="M0 150H100"/>
+            <path d="M0 150C60 150 40 254 100 254"/>
           </svg>
+          <div class="route-to">
+            <button type="button" aria-pressed="false" class="active"><img class="logo adot" src="assets/adot-logo.svg" width="63" height="30" alt="" /><strong>에이닷올</strong><span>지금 답하는 중</span></button>
+            <button type="button" aria-pressed="false"><picture><source srcset="assets/eeum-dark-logo.svg" media="(prefers-color-scheme: dark)" /><img class="logo eeum" src="assets/eeum-light-logo.svg" width="111" height="34" alt="" /></picture><strong>이음큐브</strong><span>대기</span></button>
+            <button type="button" aria-pressed="false"><img class="logo toktok" src="assets/toktok-logo.svg" width="102" height="24" alt="" /><strong>톡톡박사</strong><span>대기</span></button>
+          </div>
         </div>
+        <p aria-live="polite">에이닷올에서 답하고 있습니다. 서비스를 누르면 막힌 상황을 볼 수 있습니다.</p>
+      </div>
+    </div>
+
+    <section class="wrap" id="dashboard">
+      <h2>브라우저에서 바로 쓸 수 있습니다</h2>
+      <p class="lead"><code>mor serve</code>를 실행한 뒤 <code>127.0.0.1:8790</code>에 접속하면 됩니다. 채팅, 답변 비교, 한국어 음성 생성을 한 화면에서 할 수 있습니다.</p>
+      <picture class="shot">
+        <source srcset="assets/dashboard-dark.png" media="(prefers-color-scheme: dark)" />
+        <img src="assets/dashboard.png" width="2560" height="1600" loading="lazy" alt="모두라우터 대시보드의 모델 화면. 자동 선택 순서와 모델 목록이 보인다" />
+      </picture>
+    </section>
+
+    <section class="wrap" id="compare">
+      <h2>서비스마다 잘하는 일이 다릅니다</h2>
+      <p class="lead"><code>mor/auto</code>를 쓰면 지금 답할 수 있는 곳으로 자동 연결합니다. 모델 ID로 직접 지정할 수도 있습니다.</p>
+      <div class="table" tabindex="0" role="region" aria-label="서비스마다 잘하는 일이 다릅니다">
+        <table>
+          <thead><tr><th scope="col">서비스</th><th scope="col">로그인</th><th scope="col">잘하는 일</th><th scope="col">한도</th><th scope="col">모델 ID</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><img class="logo adot" src="assets/adot-logo.svg" width="63" height="30" alt="SKT 에이닷올" /></th><td>필요 없음</td><td>일상 대화와 웹 검색</td><td>로그인 없이 안정적으로 사용</td><td><code>skt/adot-all</code></td></tr>
+            <tr><th scope="row"><picture><source srcset="assets/eeum-dark-logo.svg" media="(prefers-color-scheme: dark)" /><img class="logo eeum" src="assets/eeum-light-logo.svg" width="111" height="34" alt="다음 이음큐브" /></picture></th><td>선택</td><td>깊이를 조절하는 웹 조사, 한국어 음성, 실시간 트렌드</td><td>로그인 없이 대화 5회, 로그인하면 해제. 음성과 트렌드는 로그인 불필요</td><td><code>daum/eeumcube</code><code>daum/eeumcube:quality</code></td></tr>
+            <tr><th scope="row"><img class="logo toktok" src="assets/toktok-logo.svg" width="102" height="24" alt="카카오 톡톡박사" /></th><td>필요</td><td>나를 기억하는 대화, 예약 브리핑</td><td>카카오 계정 기준</td><td><code>kakao/talktalk</code></td></tr>
+          </tbody>
+        </table>
       </div>
     </section>
 
-    <!-- 6-Card Bento Features -->
-    <section class="section" id="features">
-      <div class="container">
-        <div class="section-head">
-          <span class="section-tag">Core Capabilities</span>
-          <h2>개발자와 에이전트 워크플로우를 위한 6가지 무기</h2>
-          <p>단순 래퍼가 아니라 실무 자동화, 로컬 LLM 앱 연동, AI 에이전트 툴링까지 고려해 설계했습니다.</p>
-        </div>
+    <section class="wrap use" id="use" data-tabs>
+      <h2>쓰던 도구에 그대로 연결합니다</h2>
+      <div class="tabs"><button type="button" aria-pressed="true">OpenAI SDK</button><button type="button" aria-pressed="false">터미널</button><button type="button" aria-pressed="false">한국어 음성</button><button type="button" aria-pressed="false">Claude, Cursor</button><button type="button" aria-pressed="false">로그인</button></div>
+      <div class="pane"><div><h3>주소만 바꾸면 됩니다</h3><p>기존 OpenAI 코드에서 <code>base_url</code>만 바꾸면 됩니다. Open WebUI, Cursor, Continue에도 같은 주소를 씁니다.</p></div><div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code>from openai import OpenAI
 
-        <div class="bento">
-          <div class="b-card">
-            <div class="b-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
-            </div>
-            <h3><code>mor/auto</code> 스마트 자동 폴백</h3>
-            <p>이음큐브 익명 5회 한도 초과(403)나 일시 장애(429/5xx)가 발생하면 자동으로 에이닷올 등 다음 프로바이더로 무중단 전환합니다.</p>
-          </div>
-          <div class="b-card">
-            <div class="b-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><rect x="14" y="3" width="7" height="18" rx="1.5"/></svg>
-            </div>
-            <h3><code>mor compare</code> 병렬 응답 비교</h3>
-            <p>같은 질문을 2~3개 한국 AI에 동시에 던지고 응답 속도와 답변 품질을 터미널에서 나란히 비교할 수 있습니다.</p>
-          </div>
-          <div class="b-card">
-            <div class="b-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-            </div>
-            <h3>무료 한국어 TTS (<code>/v1/audio/speech</code>)</h3>
-            <p>이음큐브 NC 바르코 한국어 음성 5종(<code>mina</code>·<code>marceline</code>·<code>leila</code>·<code>lucas</code>·<code>mathias</code>)을 로그인 없이 OpenAI TTS 호환 엔드포인트와 CLI로 무료 생성합니다.</p>
-          </div>
-          <div class="b-card">
-            <div class="b-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
-            </div>
-            <h3>완전한 OpenAI 호환 API &amp; 로컬 웹 대시보드 (<code>:8790</code>)</h3>
-            <p><code>http://127.0.0.1:8790/</code> 웹 대시보드에서 실시간 3사 헬스·채팅·비교·TTS를 바로 쓰고, <code>/v1/chat/completions</code>·<code>/v1/responses</code>로 OpenAI SDK·Cursor·Open WebUI에 즉시 연결합니다.</p>
-          </div>
-          <div class="b-card">
-            <div class="b-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/></svg>
-            </div>
-            <h3>원클릭 MCP &amp; OS 백그라운드 데몬</h3>
-            <p><code>mor mcp install</code>로 Claude Desktop·Cursor에 바로 붙이고, <code>mor service install</code>로 부팅 시 자동 실행되는 로컬 데몬을 등록합니다.</p>
-          </div>
-          <div class="b-card">
-            <div class="b-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            </div>
-            <h3>의존성 0개 &amp; 원클릭 세션 동기화</h3>
-            <p><code>pip install</code> 없이 Python 3.9+ 표준 라이브러리만으로 실행되며, <code>mor auth sync</code>로 기존 <code>adot</code>/<code>eeum</code> 로그인을 즉시 가져옵니다.</p>
-          </div>
-        </div>
-      </div>
-    </section>
+client = OpenAI(
+    base_url="http://127.0.0.1:8790/v1",
+    api_key="mor",
+)
 
-    <!-- Interactive Quickstart & SDK Tabs -->
-    <section class="section" id="quickstart">
-      <div class="container">
-        <div class="section-head">
-          <span class="section-tag">Quickstart &amp; Examples</span>
-          <h2>10초 만에 설치하고 바로 코드에 붙이세요</h2>
-          <p>macOS, Linux, Windows 어디서나 외부 패키지 없이 바로 실행할 수 있습니다.</p>
-        </div>
-
-        <div class="code-box">
-          <div class="code-bar">
-            <div class="code-tabs" role="tablist">
-              <button class="code-tab active" type="button" role="tab" data-code="unix">macOS / Linux</button>
-              <button class="code-tab" type="button" role="tab" data-code="win">Windows PowerShell</button>
-              <button class="code-tab" type="button" role="tab" data-code="sdk">OpenAI Python SDK</button>
-              <button class="code-tab" type="button" role="tab" data-code="auth">MCP &amp; 로그인 연동</button>
-            </div>
-            <button class="copy-mini" type="button" id="code-copy-btn">코드 복사</button>
-          </div>
-
-          <div class="code-pane active" data-code-pane="unix">
-<pre><code># 1. 원라인 설치 (외부 패키지 0개 · 기본 명령어 mor, 별칭 modu / modoorouter 자동 등록)
-curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash
-
-# 2. 브라우저 자동 로그인 마법사 (Chrome/Arc/Brave/Edge/Whale/Firefox 자동 쿠키 추출!)
-mor setup
-
-# 3. OpenRouter급 웹 대시보드(:8790) + 모델 호출 · 병렬 레이스 · 무료 한국어 TTS
-mor serve --port 8790           # http://127.0.0.1:8790/
-mor "한국 모두의 AI 3사 차이점 3줄 요약"
-mor -M daum/eeumcube:quality "2026 AI 반도체 동향"
-mor race "가장 빠른 AI가 먼저 답해줘"
-mor tts "안녕하세요, 무료 한국어 음성입니다." -v mina -o voice.mp3</code></pre>
-          </div>
-
-          <div class="code-pane" data-code-pane="win">
-<pre><code># 1. Windows PowerShell 원라인 설치 (mor · modu · modoorouter 자동 PATH 등록 + 설정 마법사)
-irm https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.ps1 | iex
-
-# 2. 바로 실행 &amp; 웹 대시보드
-mor "오늘 서울 날씨에 어울리는 점심 추천해줘"
-mor dashboard           # http://127.0.0.1:8790/
-mor update              # 한 줄 자가 업데이트</code></pre>
-          </div>
-
-          <div class="code-pane" data-code-pane="sdk">
-<pre><code>from openai import OpenAI
-
-# mor serve --port 8790 실행 후 기존 OpenAI SDK 그대로 사용
-client = OpenAI(base_url="http://127.0.0.1:8790/v1", api_key="modu")
-
-# 1. OpenRouter 스타일 폴백 배열 & 자동 라우팅
 resp = client.chat.completions.create(
     model="mor/auto",
-    extra_body={"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/talktalk"]},
-    messages=[{"role": "user", "content": "한국어 RAG 파이프라인 설계 핵심 3가지"}],
+    messages=[{"role": "user", "content": "한국어 RAG 설계 핵심 3가지"}],
 )
-print(resp.choices[0].message.content)
+print(resp.choices[0].message.content)</code></pre></div></div>
+      <div class="pane"><div><h3>명령어로 묻고 비교합니다</h3><p><code>mor compare</code>는 여러 AI의 답을 나란히 보여줍니다. <code>mor race</code>는 가장 먼저 끝난 답을 보여줍니다.</p></div><div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># 바로 질문
+mor "오늘 서울 날씨에 어울리는 점심 추천해줘"
 
-# 2. 무료 한국어 NC 바르코 TTS (OpenAI TTS API 드롭인 대체)
-speech = client.audio.speech.create(
-    model="tts-1",
-    voice="mina",
-    input="모두의 AI 게이트웨이로 무료 한국어 음성을 생성했습니다.",
-)
-speech.stream_to_file("briefing.mp3")</code></pre>
-          </div>
+# 같은 질문을 여러 AI에 보내 비교
+mor compare "양자컴퓨터를 두 문장으로 설명해줘"
 
-          <div class="code-pane" data-code-pane="auth">
-<pre><code># 1. Claude Desktop / Cursor MCP 원클릭 자동 등록
+# 가장 빠른 답 하나만
+mor race "파이썬 데코레이터 예시 보여줘"
+
+# 여러 웹 출처를 깊게 조사
+mor -M daum/eeumcube:quality "2026 AI 반도체 동향"</code></pre></div></div>
+      <div class="pane"><div><h3>로그인 없이 음성을 만듭니다</h3><p>NC 바르코 음성을 MP3로 저장합니다. 목소리는 mina, marceline, leila, lucas, mathias 다섯 가지입니다.</p></div><div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># 터미널
+mor tts "안녕하세요, 반갑습니다." -v mina -o hello.mp3
+
+# API
+curl http://127.0.0.1:8790/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"model":"tts-1","voice":"mina","input":"안녕하세요!"}' \
+  --output hello.mp3</code></pre></div></div>
+      <div class="pane"><div><h3>명령어 한 줄로 등록합니다</h3><p>Claude Desktop, Cursor, Claude Code에 MCP 도구로 등록합니다. 질문, 답변 비교, 실시간 트렌드, 음성 생성을 쓸 수 있습니다.</p></div><div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># 설치된 앱을 찾아 자동 등록
 mor mcp install
 
-# 2. 기존 adot-all-cli / eeumcube-cli 세션 자동 동기화
-mor auth sync
+# 등록 상태 확인
+mor mcp status
 
-# 3. 브라우저에서 Copy as cURL 복사 후 클립보드로 간편 로그인
-mor auth adot import-curl --clipboard
-mor auth eeum import-curl --clipboard
+# 컴퓨터를 켤 때 API 서버도 자동 실행
+mor service install</code></pre></div></div>
+      <div class="pane"><div><h3>필요할 때만 로그인합니다</h3><p>톡톡박사를 쓰거나 이음큐브 대화 한도를 풀 때 필요합니다. 로그인 정보는 내 컴퓨터에 저장됩니다.</p></div><div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># 브라우저에서 로그인 정보를 찾아 연결
+mor setup
+
+# 브라우저에서 "cURL로 복사"한 요청으로 연결
 mor auth talktalk import-curl --clipboard
 
-# 4. Firefox / Zen 브라우저 쿠키 자동 추출도 지원
-mor auth eeum import-browser firefox
-mor status</code></pre>
-          </div>
-        </div>
-      </div>
+# adot-all-cli, eeumcube-cli 로그인 가져오기
+mor auth sync
+
+# 연결 상태 확인
+mor status</code></pre></div></div>
     </section>
 
-    <!-- Detailed 3-Provider Comparison Matrix -->
-    <section class="section" id="compare">
-      <div class="container">
-        <div class="section-head">
-          <span class="section-tag">Provider Matrix</span>
-          <h2>SKT 에이닷올 · 다음 이음큐브 · 카카오 톡톡박사 한눈에 비교</h2>
-          <p><code>modu-ai-cli</code> 안에서 각 프로바이더가 제공하는 기능과 무료 사용 조건을 정리했습니다.</p>
-        </div>
-
-        <div class="table-wrap">
-          <table class="cmp">
-            <thead>
-              <tr>
-                <th>서비스</th>
-                <th>무로그인 사용</th>
-                <th>무료 한도 / 특성</th>
-                <th>조사·추론 모드</th>
-                <th>무료 한국어 TTS</th>
-                <th>OpenAI 모델 ID</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>
-                  <span class="t-brand">
-                    <img src="assets/adot-logo.svg" alt="SKT 에이닷올" />
-                    SKT 에이닷올
-                  </span>
-                </td>
-                <td><span class="tag-yes">즉시 가능</span></td>
-                <td>익명 세션 안정적 · 기본 폴백 엔진</td>
-                <td>표준 대화 + 웹 검색</td>
-                <td>—</td>
-                <td><code>skt/adot-all</code></td>
-              </tr>
-              <tr>
-                <td>
-                  <span class="t-brand">
-                    <img src="assets/eeum-icon.png" alt="다음 이음큐브" />
-                    다음 이음큐브
-                  </span>
-                </td>
-                <td><span class="tag-yes">즉시 가능</span></td>
-                <td>익명 대화 5회 (로그인 시 해제) · TTS/트렌드 무제한</td>
-                <td><code>auto</code> / <code>speed</code> / <code>balanced</code> / <code>quality</code></td>
-                <td><span class="tag-yes">NC 바르코 5종</span></td>
-                <td><code>daum/eeumcube</code>, <code>daum/eeumcube:quality</code></td>
-              </tr>
-              <tr>
-                <td>
-                  <span class="t-brand">
-                    <img src="assets/toktok-logo.svg" alt="카카오 톡톡박사" />
-                    카카오 톡톡박사
-                  </span>
-                </td>
-                <td><span class="tag-opt">쿠키 1회 등록</span></td>
-                <td>카카오 계정 세션 기반 · 개인화 메모리</td>
-                <td>개인화 비서 · 예약 브리핑</td>
-                <td>—</td>
-                <td><code>talktalk</code></td>
-              </tr>
-              <tr>
-                <td>
-                  <span class="t-brand">
-                    <span style="font-family:var(--mono);color:#a78bfa;">&gt;_</span>
-                    mor/auto (통합)
-                  </span>
-                </td>
-                <td><span class="tag-yes">즉시 가능</span></td>
-                <td>403/429 발생 시 다음 프로바이더 자동 폴백</td>
-                <td>요청 옵션 자동 매핑</td>
-                <td><span class="tag-yes"><code>/v1/audio/speech</code></span></td>
-                <td><code>mor/auto</code></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- Rich SEO Guide Section -->
-    <section class="section" id="guide">
-      <div class="container">
-        <div class="section-head">
-          <span class="section-tag">Deep Dive Guide</span>
-          <h2>왜 ‘모두의 AI’ 3사를 하나의 CLI와 OpenAI 게이트웨이로 묶었을까?</h2>
-          <p>한국어에 최적화된 국산 AI 서비스들을 터미널, IDE, 자동화 파이프라인에서 실전처럼 활용하기 위한 설계 배경입니다.</p>
-        </div>
-
-        <div class="seo-grid">
-          <article class="seo-card">
-            <h3>한국 ‘모두의 AI’ 생태계를 개발자 워크플로우로</h3>
-            <p>SKT <strong>에이닷올(all.adot.ai)</strong>, 다음 <strong>이음큐브(eeumcube.daum.net)</strong>, 카카오 <strong>톡톡박사(ai4all.kakao.com)</strong>는 한국어 맥락 이해, 국내 최신 뉴스·트렌드 검색, 자연스러운 한국어 음성 합성에서 뛰어난 강점을 보이지만 각각 웹 UI로만 제공되어 스크립트나 IDE에 붙이기 어려웠습니다.</p>
-            <p><code>modu-ai-cli</code>는 이 세 서비스의 실시간 SSE 스트리밍과 세션 프로토콜을 단일 Python 모듈로 통합해, 브라우저를 열지 않고도 터미널과 코드에서 바로 호출할 수 있게 만듭니다.</p>
-          </article>
-
-          <article class="seo-card">
-            <h3>한도 걱정 없는 자동 폴백 &amp; 3사 품질 벤치마크</h3>
-            <p>무료 익명 세션에는 서비스별로 횟수 제한이나 일시적인 트래픽 제한이 존재합니다. <code>mor/auto</code> 라우터는 이음큐브의 익명 5회 한도(<code>HTTP 403</code>)나 속도 제한(<code>HTTP 429</code>)을 감지하면 즉시 SKT 에이닷올이나 로그인된 톡톡박사로 요청을 넘겨 자동화 파이프라인이 끊기지 않도록 보호합니다.</p>
-            <p>또한 <code>mor compare</code> 명령으로 같은 한국어 프롬프트에 대한 3사의 답변 속도·정확도·문체를 실시간 비교할 수 있어 프롬프트 테스트와 리서치 효율을 크게 높입니다.</p>
-          </article>
-
-          <article class="seo-card">
-            <h3>OpenAI TTS 대체재: 무료 한국어 NC 바르코 TTS</h3>
-            <p>로컬 AI 비서나 뉴스 브리핑 봇을 만들 때 한국어 TTS API 비용은 의외로 큰 부담입니다. <code>modu-ai-cli</code>는 이음큐브에 내장된 <strong>NC 바르코(Varco) 한국어 TTS</strong>를 표준 OpenAI <code>POST /v1/audio/speech</code> 규격으로 노출합니다.</p>
-            <p>로그인이나 API 키 없이도 <code>mina</code>, <code>marceline</code>, <code>lucas</code> 등 5가지 자연스러운 한국어 목소리를 MP3로 즉시 합성할 수 있어, Open WebUI나 개인 음성 비서에 드롭인 교체가 가능합니다.</p>
-          </article>
-
-          <article class="seo-card">
-            <h3>Claude Desktop · Cursor MCP &amp; 크로스플랫폼 데몬</h3>
-            <p>AI 코딩 에이전트나 데스크톱 비서가 한국 최신 이슈나 국내 정보를 조회해야 할 때, <code>mor mcp install</code> 한 번으로 <strong>Model Context Protocol(MCP)</strong> 서버를 연결할 수 있습니다.</p>
-            <p>의존성이 전혀 없는 순수 Python 3.9+ 표준 라이브러리로 작성되어 macOS, Linux, Windows 어디서나 가상환경 충돌 없이 실행되며, <code>mor service install</code>로 로컬 백그라운드 데몬을 영구 등록할 수 있습니다.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- FAQ -->
-    <section class="section" id="faq">
-      <div class="container">
-        <div class="section-head">
-          <span class="section-tag">FAQ</span>
-          <h2>자주 묻는 질문</h2>
-        </div>
-
-        <div class="faq-list">
-          <details class="faq" open>
-            <summary>로그인이나 API 키 없이 정말 바로 쓸 수 있나요?</summary>
-            <p>네. SKT 에이닷올 대화, 다음 이음큐브 대화(익명 5회), NC 바르코 한국어 TTS, 다음 실시간 트렌드는 로그인과 API 키 없이 설치 직후 바로 무료로 사용할 수 있습니다. 로그인 세션을 등록하면 이음큐브 횟수 제한 해제와 카카오 톡톡박사 연동까지 열립니다.</p>
-          </details>
-          <details class="faq">
-            <summary>mor/auto 자동 폴백은 어떤 순서로 동작하나요?</summary>
-            <p>기본값은 로그인 상태와 가용성을 확인해 에이닷올·이음큐브·톡톡박사 순으로 라우팅합니다. 호출 중 403(익명 한도 초과), 429(속도 제한), 5xx 오류가 발생하면 자동으로 다음 프로바이더로 전환해 응답을 반환합니다.</p>
-          </details>
-          <details class="faq">
-            <summary>무료 한국어 TTS는 어떤 목소리를 지원하나요?</summary>
-            <p>이음큐브의 NC 바르코 한국어 TTS 5종 보이스를 지원하며, OpenAI 기본 voice 이름(<code>alloy</code>, <code>nova</code> 등)으로 호출해도 자동으로 한국어 목소리에 매핑됩니다. CLI에서는 <code>mor tts "문장" -o out.mp3</code>로 바로 저장할 수 있습니다.</p>
-          </details>
-          <details class="faq">
-            <summary>Claude Desktop이나 Cursor에서 MCP로 연결하려면 어떻게 하나요?</summary>
-            <p>터미널에서 <code>mor mcp install</code>을 실행하면 macOS/Linux/Windows 경로를 자동 감지해 설정 파일에 <code>modu-ai</code> MCP 서버를 등록합니다. 이후 <code>modu_ask</code>, <code>modu_compare</code>, <code>modu_tts</code>, <code>modu_trend</code> 도구를 에이전트가 직접 호출합니다.</p>
-          </details>
-          <details class="faq">
-            <summary>기존 adot-all-cli나 eeumcube-cli 로그인 세션을 그대로 쓸 수 있나요?</summary>
-            <p>네. <code>mor auth sync</code> 명령을 실행하면 <code>~/.config/adot-cli</code>와 <code>~/.config/eeumcube-cli</code>의 세션 파일을 자동으로 가져옵니다. 브라우저에서 네트워크 탭의 <code>Copy as cURL</code>을 복사한 뒤 <code>mor auth &lt;provider&gt; import-curl --clipboard</code>로 등록할 수도 있습니다.</p>
-          </details>
-          <details class="faq">
-            <summary>공식 프로젝트인가요? 라이선스는 어떻게 되나요?</summary>
-            <p>MIT 라이선스로 공개된 비공식 오픈소스 커뮤니티 프로젝트입니다. SK텔레콤, 다음(카카오), 카카오와 공식 제휴 관계가 없으며, 각 서비스의 이용약관 범위 내에서 개인 개발·연구 용도로 사용해 주세요.</p>
-          </details>
-        </div>
+    <section class="wrap faq" id="faq">
+      <h2>자주 묻는 질문</h2>
+      <div>
+        <details open><summary>로그인이나 API 키 없이 바로 쓸 수 있나요?</summary><p>네. 에이닷올 대화, 한국어 음성, 다음 실시간 트렌드는 설치 후 바로 쓸 수 있습니다. 이음큐브 대화는 로그인 없이 5회까지 됩니다. 톡톡박사는 카카오 로그인이 필요합니다.</p></details>
+        <details><summary>mor/auto는 어떤 순서로 AI를 고르나요?</summary><p>기본 순서는 에이닷올, 이음큐브, 톡톡박사입니다. 로그인하지 않은 톡톡박사는 건너뜁니다. 한도 초과(403), 속도 제한(429), 서버 오류가 발생하면 다음 순서로 넘어갑니다. 막힌 곳은 잠시 제외했다가 다시 시도합니다.</p></details>
+        <details><summary>한국어 음성을 OpenAI SDK로 만들 수 있나요?</summary><p>네. mor serve를 실행하고 base_url만 바꾸면 됩니다. 주소는 POST /v1/audio/speech입니다. alloy, nova 같은 OpenAI 목소리 이름을 그대로 써도 한국어 목소리로 연결됩니다.</p></details>
+        <details><summary>MCP로 어떤 도구를 쓸 수 있나요?</summary><p>modu_chat, modu_compare, modu_models, modu_trend, modu_tts 다섯 가지입니다. mor mcp install을 실행하면 한 번에 등록됩니다.</p></details>
+        <details><summary>Windows에서도 쓸 수 있나요?</summary><p>네. macOS, Linux, Windows를 모두 지원합니다. mor service install을 실행하면 컴퓨터를 켤 때 자동으로 시작됩니다.</p></details>
+        <details><summary>공식 프로젝트인가요?</summary><p>아닙니다. 개인이 만든 비공식 오픈소스이며 SK텔레콤, 다음, 카카오와 제휴 관계가 없습니다. 각 서비스의 이용약관을 지키는 범위에서 사용해 주시기 바랍니다.</p></details>
       </div>
     </section>
   </main>
 
-  <!-- Ecosystem Footer -->
-  <footer class="footer">
-    <div class="container">
-      <div class="eco-grid">
-        <a class="eco-card" href="https://hjun1052.github.io/adot-all-cli/" target="_blank" rel="noopener">
-          <img src="assets/adot-logo.svg" alt="adot-all-cli" />
-          <div>
-            <strong>adot-all-cli</strong>
-            <span>SKT 에이닷올 전용 CLI · 노트 · 통화 · MCP</span>
-          </div>
-        </a>
-        <a class="eco-card" href="https://hjun1052.github.io/eeumcube-cli/" target="_blank" rel="noopener">
-          <img src="assets/eeum-icon.png" alt="eeumcube-cli" />
-          <div>
-            <strong>eeumcube-cli</strong>
-            <span>다음 이음큐브 전용 CLI · 4단계 조사 · TTS</span>
-          </div>
-        </a>
-        <a class="eco-card" href="https://github.com/hjun1052/modoorouter" target="_blank" rel="noopener">
-          <img src="assets/toktok-logo.svg" alt="ModooRouter" />
-          <div>
-            <strong>modoorouter (GitHub)</strong>
-            <span>3사 통합 라우터 · 소스코드 · 이슈 · 릴리즈</span>
-          </div>
-        </a>
-      </div>
-
-      <div class="footer-meta">
-        <span>© 2026 ModooRouter (모두라우터) · MIT License · 비공식 오픈소스 프로젝트 (SKT · 다음 · 카카오 공식 제휴 아님)</span>
-        <div class="footer-links">
-          <a href="en/" hreflang="en">English Docs</a>
-          <a href="llms.txt">llms.txt</a>
-          <a href="sitemap.xml">Sitemap</a>
-          <a href="https://github.com/hjun1052/modoorouter" target="_blank" rel="noopener">GitHub</a>
-        </div>
-      </div>
+  <footer>
+    <div class="wrap">
+      <p>모두라우터는 MIT 라이선스로 공개한 비공식 오픈소스 프로젝트입니다. SK텔레콤, 다음, 카카오와 제휴 관계가 없습니다.</p>
+      <ul><li><a href="https://hjun1052.github.io/adot-all-cli/">에이닷올 CLI</a></li><li><a href="https://hjun1052.github.io/eeumcube-cli/">이음큐브 CLI</a></li><li><a href="https://github.com/hjun1052/modoorouter/releases">릴리즈</a></li><li><a href="llms.txt">llms.txt</a></li></ul>
     </div>
   </footer>
 
   <script>
-    // Close suite dropdown when clicking outside
-    document.addEventListener('click', (e) => {
-      document.querySelectorAll('.suite-switcher[open]').forEach(el => {
-        if (!el.contains(e.target)) el.removeAttribute('open');
+    const T = {"say": "{}에서 답하고 있습니다. 서비스를 누르면 막힌 상황을 볼 수 있습니다.", "none": "세 곳이 모두 막히면 오류를 반환합니다. 다시 누르면 풀립니다.", "active": "지금 답하는 중", "wait": "대기", "blocked": "막힘", "copied": "복사됨", "copyfail": "복사하지 못함"};
+
+    // Without JavaScript every pane stays visible; tabs only hide the others.
+    document.querySelectorAll('[data-tabs]').forEach(root => {
+      const tabs = [...root.querySelectorAll('.tabs button')];
+      const panes = [...root.querySelectorAll('.pane, [data-pane]')];
+      const pick = n => {
+        tabs.forEach((b, i) => b.setAttribute('aria-pressed', i === n));
+        panes.forEach((p, i) => { p.hidden = i !== n; });
+      };
+      tabs.forEach((b, i) => b.addEventListener('click', () => pick(i)));
+      pick(root.id !== 'use' && /Win/.test(navigator.platform) ? 1 : 0);
+    });
+
+    document.querySelectorAll('.copy').forEach(b => {
+      const label = b.textContent;
+      b.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(b.nextElementSibling.textContent); b.textContent = T.copied; }
+        catch (_) { b.textContent = T.copyfail; }
+        setTimeout(() => { b.textContent = label; }, 1400);
       });
     });
 
-    // Interactive Hero Terminal Tabs
-    document.querySelectorAll('.term-tab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const key = btn.dataset.term;
-        document.querySelectorAll('.term-tab').forEach(b => {
-          b.classList.toggle('active', b === btn);
-          b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
-        });
-        document.querySelectorAll('.term-pane').forEach(p => {
-          p.classList.toggle('active', p.dataset.termPane === key);
-        });
+    const services = [...document.querySelectorAll('#route button')];
+    const lines = document.querySelectorAll('#route path');
+    services.forEach(b => b.addEventListener('click', () => {
+      b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
+      const blocked = services.map(s => s.getAttribute('aria-pressed') === 'true');
+      const now = blocked.indexOf(false);
+      services.forEach((s, i) => {
+        s.classList.toggle('active', i === now);
+        s.lastElementChild.textContent = blocked[i] ? T.blocked : i === now ? T.active : T.wait;
+        lines[i].setAttribute('class', blocked[i] ? 'blocked' : i === now ? 'active' : '');
       });
-    });
-
-    // Interactive Quickstart Code Tabs
-    document.querySelectorAll('.code-tab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const key = btn.dataset.code;
-        document.querySelectorAll('.code-tab').forEach(b => b.classList.toggle('active', b === btn));
-        document.querySelectorAll('.code-pane').forEach(p => p.classList.toggle('active', p.dataset.codePane === key));
-      });
-    });
-
-    // Copy buttons
-    function flashCopy(btn, label) {
-      const orig = btn.textContent;
-      btn.textContent = label;
-      setTimeout(() => { btn.textContent = orig; }, 1600);
-    }
-
-    document.querySelectorAll('[data-copy-target]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const el = document.getElementById(btn.dataset.copyTarget);
-        if (!el) return;
-        navigator.clipboard.writeText(el.textContent.trim()).then(() => flashCopy(btn, '복사됨 ✓'));
-      });
-    });
-
-    const codeCopyBtn = document.getElementById('code-copy-btn');
-    if (codeCopyBtn) {
-      codeCopyBtn.addEventListener('click', () => {
-        const active = document.querySelector('.code-pane.active code');
-        if (!active) return;
-        navigator.clipboard.writeText(active.textContent.trim()).then(() => flashCopy(codeCopyBtn, '복사됨 ✓'));
-      });
-    }
+      document.querySelector('#route p').textContent = now < 0 ? T.none : T.say.replace('{}', services[now].querySelector('strong').textContent);
+    }));
   </script>
 </body>
 </html>

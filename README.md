@@ -29,7 +29,7 @@
 - **브라우저 자동 로그인(`mor setup`) & 자가 업데이트(`mor update`)**: Chrome/Arc/Brave/Edge/Whale/Firefox 자동 쿠키 추출 + 한 줄 업데이트
 
 <p align="center">
-  <img src="./assets/dashboard.jpg" alt="ModooRouter OpenRouter-style Local Dashboard" width="840" />
+  <img src="./assets/dashboard.png" alt="모두라우터 로컬 대시보드의 모델 화면" width="840" />
 </p>
 
 ---

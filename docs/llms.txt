@@ -17,7 +17,7 @@
    - `POST /v1/chat/completions` (`mor/auto`, `adot-all`, `eeumcube`, `eeumcube-speed`, `eeumcube-balanced`, `eeumcube-quality`, `talktalk`)
    - `POST /v1/audio/speech` (OpenAI-compatible free Korean MP3 TTS)
    - `GET /v1/trends`
-5. **Unified stdio MCP Server (`mor mcp install`)**: Registers `modu_chat`, `modu_compare`, `modu_trend`, `modu_tts` in Claude Desktop, Cursor, Claude Code, and Antigravity.
+5. **Unified stdio MCP Server (`mor mcp install`)**: Registers `modu_chat`, `modu_compare`, `modu_models`, `modu_trend`, `modu_tts` in Claude Desktop, Cursor, Claude Code, and Antigravity.
 
 ## Quick Install
 
