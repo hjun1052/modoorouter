@@ -517,6 +517,44 @@ def _handle_key(router: ProviderRouter, rest: List[str]) -> int:
     return 0
 
 
+def _detect_cookie_browser() -> Optional[tuple]:
+    """Detect an installed browser that allows local sqlite cookie import (Firefox or Zen)."""
+    if sys.platform == "darwin":
+        for label, app_name, app_path in (
+            ("Zen", "Zen", Path("/Applications/Zen.app")),
+            ("Zen Browser", "Zen Browser", Path("/Applications/Zen Browser.app")),
+            ("Firefox", "Firefox", Path("/Applications/Firefox.app")),
+        ):
+            if app_path.exists():
+                return (label, ["open", "-a", app_name])
+    elif os.name == "nt":
+        for label, exe in (
+            ("Firefox", Path(r"C:\Program Files\Mozilla Firefox\firefox.exe")),
+            ("Firefox", Path(r"C:\Program Files (x86)\Mozilla Firefox\firefox.exe")),
+        ):
+            if exe.is_file():
+                return (label, [str(exe)])
+    else:
+        for label, cmd in (("Zen", "zen-browser"), ("Firefox", "firefox")):
+            found = shutil.which(cmd)
+            if found:
+                return (label, [found])
+    return None
+
+
+def _open_url_in_browser(url: str, browser_cmd: Optional[List[str]] = None) -> None:
+    if browser_cmd:
+        try:
+            subprocess.Popen(browser_cmd + [url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        except Exception:
+            pass
+    try:
+        webbrowser.open(url)
+    except Exception:
+        pass
+
+
 def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
     print(_c(f"\nModooRouter (모두라우터) v{__version__} 초기 설정 마법사", "1;36", sys.stdout))
     print(_c("※ 비공식 오픈소스 프로젝트입니다. 각 서비스 이용약관 범위 내 개인 개발·연구 용도로 사용해 주세요.\n", "2", sys.stdout))
@@ -525,32 +563,55 @@ def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
     print(_c("[1/3] 기존 단독 CLI(adot-cli / eeumcube-cli) 쿠키 자동 확인", "1;34", sys.stdout))
     _sync_existing_cli_cookies(router)
 
-    # 2. Optional per-service browser login / Firefox auto-import
-    print(_c("\n[2/3] 서비스별 로그인 쿠키 연동 (에이닷올·이음큐브 TTS는 무로그인도 가능하므로 모두 건너뛰기 가능)", "1;34", sys.stdout))
+    # 2. Detect cookie-importable browser (Firefox / Zen)
+    detected = _detect_cookie_browser()
+    if detected:
+        b_label, b_cmd = detected
+        print(_c(f"\n[2/3] 쿠키 자동 import 지원 브라우저 감지됨: {b_label} ✓", "1;32", sys.stdout))
+        print(f"      엔터(o)를 누르면 {b_label}에서 각 서비스 로그인 페이지를 열고, 로그인 후 엔터 한 번으로 쿠키를 자동 가져옵니다.")
+    else:
+        b_label, b_cmd = None, None
+        print(_c("\n[2/3] 서비스별 로그인 쿠키 연동 (Firefox/Zen 미설치 → 기본 브라우저 + Copy as cURL 방식)", "1;34", sys.stdout))
+        print("      (에이닷올·이음큐브 TTS는 무로그인도 가능하므로 모두 건너뛰기 가능)")
+
     for pname, label in (
         ("adot", "SKT 에이닷올"),
         ("eeum", "다음 이음큐브 (익명 5회 한도 해제)"),
         ("toktok", "카카오 톡톡박사"),
     ):
         url, domains, hint = _PROVIDER_LOGIN_INFO[pname]
+        prompt_msg = (
+            f"\n  {label}({pname}) — [{b_label} 열기=Enter / 건너뛰기=s]: "
+            if detected
+            else f"\n  {label}({pname}) — [브라우저 열기=o / 건너뛰기=Enter]: "
+        )
         try:
-            ans = input(f"\n  {label}({pname}) 로그인을 설정할까요? [Enter=건너뛰기 / f=Firefox 자동추출 / o=브라우저 열기]: ").strip().lower()
+            ans = input(prompt_msg).strip().lower()
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
-        if ans == "f":
+
+        if detected:
+            if ans in ("s", "skip", "n"):
+                continue
+            print(f"  {b_label}에서 {label} 로그인 페이지를 엽니다: {url}")
+            _open_url_in_browser(url, b_cmd)
+            try:
+                input(f"  {b_label}에서 로그인을 완료한 뒤 Enter를 누르면 쿠키를 자동 추출합니다 (건너뛰기: Ctrl+C): ")
+            except (EOFError, KeyboardInterrupt):
+                print()
+                continue
             cval = read_firefox_cookies(domains)
             if cval:
                 router.get(pname).set_cookie_header(cval)
-                print(_c(f"  ✓ Firefox/Zen에서 {pname} 쿠키 자동 저장 완료!", "32", sys.stdout))
+                print(_c(f"  ✓ {b_label}에서 {pname} 쿠키 자동 저장 완료!", "32", sys.stdout))
             else:
-                print(_c(f"  Firefox/Zen에서 {pname} 쿠키를 찾지 못했습니다.", "33", sys.stdout))
-        elif ans == "o":
+                print(_c(f"  {b_label} 프로필에서 {pname} 쿠키를 아직 찾지 못했습니다. (웹 대시보드 http://127.0.0.1:8790/ 에서도 등록 가능)", "33", sys.stdout))
+        else:
+            if ans != "o":
+                continue
             print(f"  브라우저를 엽니다: {url}")
-            try:
-                webbrowser.open(url)
-            except Exception:
-                pass
+            _open_url_in_browser(url, None)
             try:
                 input(f"  로그인 후 개발자도구 Network 탭({hint}) → Copy as cURL 복사 뒤 Enter (취소: Ctrl+C): ")
                 raw = _read_clipboard()
@@ -559,14 +620,14 @@ def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
                     router.get(pname).set_cookie_header(cval)
                     print(_c(f"  ✓ {pname} 쿠키 저장 완료!", "32", sys.stdout))
                 else:
-                    print(_c("  클립보드에서 쿠키를 찾지 못했습니다. 나중에 웹 대시보드(http://127.0.0.1:8790/)에서 붙여넣을 수 있습니다.", "33", sys.stdout))
+                    print(_c("  클립보드에서 쿠키를 찾지 못했습니다. 웹 대시보드(http://127.0.0.1:8790/)에서 붙여넣을 수 있습니다.", "33", sys.stdout))
             except Exception as exc:
                 print(_c(f"  건너뜀: {exc}", "33", sys.stdout))
 
     # 3. Quick next steps
     print(_c("\n[3/3] 준비 완료!", "1;32", sys.stdout))
     print("  • 바로 질문하기     : modu \"안녕하세요!\"")
-    print("  • 게이트웨이+대시보드: modu serve --port 8790  → http://127.0.0.1:8790/")
+    print("  • 웹 대시보드+API   : modu serve --port 8790  → http://127.0.0.1:8790/")
     print("  • 상시 백그라운드   : modu service install")
     print("  • MCP 원클릭 등록   : modu mcp install")
     return 0

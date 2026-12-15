@@ -508,18 +508,18 @@
           </div>
 
           <div class="code-pane active" data-code-pane="unix">
-<pre><code># 1. 클론 및 PATH 링크 (외부 패키지 설치 불필요)
-git clone https://github.com/hjun1052/modoorouter.git
-mkdir -p ~/.local/bin
-ln -sf "$PWD/modoorouter/bin/modu" ~/.local/bin/modu
+<pre><code># 1. 원라인 설치 (외부 패키지 설치 불필요 · modu &amp; modoorouter 자동 등록)
+curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash
 
-# 2. 오픈라우터식 모델 호출 · 병렬 레이스 · 3사 비교 · 무료 TTS
+# 2. 초기 로그인 마법사 (선택 — Firefox/Zen 감지 시 자동 열기 &amp; 쿠키 자동 추출)
+modu setup
+
+# 3. 웹 대시보드(:8790) + 오픈라우터식 모델 호출 · 병렬 레이스 · 무료 한국어 TTS
+modu serve --port 8790          # http://127.0.0.1:8790/
 modu "한국 모두의 AI 3사 차이점 3줄 요약"
 modu -M daum/eeumcube:quality "2026 AI 반도체 동향"
 modu race "가장 빠른 AI가 먼저 답해줘"
-modu compare "파이썬 asyncio 장점 설명해줘"
-modu tts "안녕하세요, 무료 한국어 음성입니다." -v mina -o voice.mp3
-modu doctor</code></pre>
+modu tts "안녕하세요, 무료 한국어 음성입니다." -v mina -o voice.mp3</code></pre>
           </div>
 
           <div class="code-pane" data-code-pane="win">

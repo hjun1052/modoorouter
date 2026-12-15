@@ -193,7 +193,7 @@
 
         <div class="quick-cmd">
           <span class="prompt">$</span>
-          <code id="hero-install-cmd">git clone https://github.com/hjun1052/modoorouter.git &amp;&amp; ln -sf "$PWD/modoorouter/bin/modu" ~/.local/bin/modu</code>
+          <code id="hero-install-cmd">curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash</code>
           <button class="copy-mini" type="button" data-copy-target="hero-install-cmd">Copy</button>
         </div>
 
@@ -473,18 +473,17 @@
           </div>
 
           <div class="code-pane active" data-code-pane="unix">
-<pre><code># 1. Clone and symlink (zero pip dependencies)
-git clone https://github.com/hjun1052/modoorouter.git
-mkdir -p ~/.local/bin
-ln -sf "$PWD/modoorouter/bin/modu" ~/.local/bin/modu
+<pre><code># 1. One-line install (zero pip dependencies · registers modu &amp; modoorouter)
+curl -fsSL https://raw.githubusercontent.com/hjun1052/modoorouter/main/scripts/install.sh | bash
 
-# 2. OpenRouter-style routing, race, compare, and free Korean TTS
-modu "Summarize Korea's AI-for-All initiative"
+# 2. Interactive setup wizard (auto-opens Firefox/Zen for 1-Enter cookie import)
+modu setup
+
+# 3. Local OpenRouter-style Dashboard (:8790), race, compare, and free Korean TTS
+modu serve --port 8790          # http://127.0.0.1:8790/
 modu -M daum/eeumcube:quality "2026 AI chip trends"
 modu race "Fastest Korean AI answer"
-modu compare "Compare FastAPI vs Flask"
-modu tts "안녕하세요, 모두의 AI 무료 음성입니다." -v mina -o voice.mp3
-modu doctor</code></pre>
+modu tts "안녕하세요, 모두라우터 무료 음성입니다." -v mina -o voice.mp3</code></pre>
           </div>
 
           <div class="code-pane" data-code-pane="win">
