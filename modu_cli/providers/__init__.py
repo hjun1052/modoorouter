@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import concurrent.futures
 import http.cookiejar
 import json
 import os
+import queue
 import re
 import shutil
 import sqlite3
@@ -462,7 +462,10 @@ class ProviderRouter:
 
         self.config_dir = config_dir or get_config_dir()
         self.user_config = load_user_config(self.config_dir)
-        timeout = int(self.user_config.get("timeout") or 90)
+        try:
+            timeout = int(self.user_config.get("timeout") or 90)
+        except (TypeError, ValueError):
+            timeout = 90
         self.adot = AdotProvider(config_dir=self.config_dir / "adot", timeout=timeout)
         self.eeum = EeumProvider(config_dir=self.config_dir / "eeum", timeout=timeout)
         # Preserve legacy toktok cookie dir if talktalk dir does not exist yet
@@ -485,13 +488,17 @@ class ProviderRouter:
             for name in self._map
         }
 
-    def get(self, name: str) -> Any:
+    def canonical_provider(self, name: str) -> str:
+        """Normalize a provider name (`toktok` -> `talktalk`); unknown names raise ModuAPIError."""
         key = (name or "auto").strip().lower()
         if key == "toktok":
             key = "talktalk"
         if key in self._map:
-            return self._map[key]
+            return key
         raise ModuAPIError(f"알 수 없는 프로바이더: {name} (가능: auto, adot, eeum, talktalk)")
+
+    def get(self, name: str) -> Any:
+        return self._map[self.canonical_provider(name)]
 
     def is_in_cooldown(self, pname: str) -> bool:
         with self._health_lock:
@@ -513,6 +520,7 @@ class ProviderRouter:
                 self._cooldown_reason.clear()
 
     def _record_success(self, pname: str, latency_ms: int) -> None:
+        pname = self.canonical_provider(pname)
         with self._health_lock:
             st = self._stats[pname]
             st["requests"] += 1
@@ -523,6 +531,7 @@ class ProviderRouter:
             self._cooldown_reason.pop(pname, None)
 
     def _record_failure(self, pname: str, exc: Exception) -> None:
+        pname = self.canonical_provider(pname)
         status = getattr(exc, "status", None)
         cooldown_sec = 0.0
         if status == 403 and ("한도" in str(exc) or "quota" in str(exc).lower()):
@@ -585,38 +594,36 @@ class ProviderRouter:
         mode: str = "speed",
     ) -> ChatResponse:
         """Query available providers in parallel and return the first successful non-empty response."""
-        targets = providers or self._default_order()
+        targets = [self.canonical_provider(p) for p in providers] if providers else self._default_order()
         if not targets:
             raise ModuAPIError("호출 가능한 프로바이더가 없습니다.")
 
-        ex = concurrent.futures.ThreadPoolExecutor(max_workers=len(targets))
-        future_map = {}
+        # Daemon threads: a losing branch must not delay interpreter exit (ThreadPoolExecutor joins its workers at exit).
+        done: "queue.Queue" = queue.Queue()
+
+        def _worker(pname: str) -> None:
+            try:
+                done.put((pname, self.get(pname).chat(prompt, None, mode), None))
+            except Exception as exc:
+                done.put((pname, None, exc))
+
         for pname in targets:
-            prov = self.get(pname)
-            future_map[ex.submit(prov.chat, prompt, None, mode)] = pname
+            threading.Thread(target=_worker, args=(pname,), daemon=True).start()
 
         attempts: List[Dict[str, Any]] = []
         last_err: Optional[Exception] = None
-        try:
-            for fut in concurrent.futures.as_completed(future_map):
-                pname = future_map[fut]
-                try:
-                    res = fut.result()
-                    if res.text:
-                        self._record_success(pname, res.latency_ms)
-                        res.model = "mor/auto:race"
-                        res.attempts = attempts + [{"provider": pname, "ok": True, "latency_ms": res.latency_ms}]
-                        return res
-                    err = ModuAPIError(res.error or f"{pname} 빈 응답", provider=pname)
-                    self._record_failure(pname, err)
-                    attempts.append({"provider": pname, "ok": False, "error": str(err)})
-                    last_err = err
-                except Exception as exc:
-                    self._record_failure(pname, exc)
-                    attempts.append({"provider": pname, "ok": False, "error": str(exc)})
-                    last_err = exc
-        finally:
-            ex.shutdown(wait=False, cancel_futures=True)
+        for _ in targets:
+            pname, res, exc = done.get()
+            if exc is None:
+                if res.text:
+                    self._record_success(pname, res.latency_ms)
+                    res.model = "mor/auto:race"
+                    res.attempts = attempts + [{"provider": pname, "ok": True, "latency_ms": res.latency_ms}]
+                    return res
+                exc = ModuAPIError(res.error or f"{pname} 빈 응답", provider=pname)
+            self._record_failure(pname, exc)
+            attempts.append({"provider": pname, "ok": False, "error": str(exc)})
+            last_err = exc
 
         raise ModuAPIError(f"병렬 레이스 모든 프로바이더 실패: {last_err}")
 
@@ -771,6 +778,9 @@ class ProviderRouter:
             if morder and not order_override:
                 order_override = morder
 
+        if key not in ("auto", "race", "council"):
+            key = self.canonical_provider(key)
+
         # 3) Parallel race & council modes
         if key == "race":
             res = self.race(prompt, providers=self._default_order(order_override), mode=eff_mode)
@@ -893,7 +903,11 @@ class ProviderRouter:
         providers: Optional[List[str]] = None,
         mode: str = "auto",
     ) -> List[ChatResponse]:
-        targets = providers or (["adot", "eeum", "talktalk"] if self.talktalk.has_cookies() else ["adot", "eeum"])
+        targets = (
+            [self.canonical_provider(p) for p in providers]
+            if providers
+            else (["adot", "eeum", "talktalk"] if self.talktalk.has_cookies() else ["adot", "eeum"])
+        )
         results: Dict[str, ChatResponse] = {}
 
         def _worker(pname: str) -> None:
