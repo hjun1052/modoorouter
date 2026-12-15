@@ -39,6 +39,7 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8790
 MAX_BODY_BYTES = 16 * 1024 * 1024
 MAX_SESSIONS = 500
+_AMBIGUOUS: Tuple[str, str] = ("", "")  # prefix-session marker: never continue this history natively
 MAX_ACTIVITY = 100
 _TOOL_CALL_TAG_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
 
@@ -204,14 +205,21 @@ def _parse_tool_calls(text: str, allowed_names: Sequence[str]) -> Tuple[str, Lis
 
 def _messages_prefix_key(messages: Sequence[Dict[str, Any]], scope: str = "auto") -> str:
     """Stable SHA-256 prefix hash for automatic native multi-turn conversation reuse."""
-    canon: List[Tuple[str, str]] = []
+    canon: List[Tuple[str, str, List[str]]] = []
     for m in messages:
         if not isinstance(m, dict):
             continue
         role = str(m.get("role") or "user").lower()
-        txt = _extract_text(m.get("content")).strip()
-        if txt:
-            canon.append((role, txt))
+        content = m.get("content")
+        txt = _extract_text(content).strip()
+        # Image parts carry no text, so hash their URLs to keep turns with different images apart
+        imgs = [
+            hashlib.sha256(str(p["image_url"].get("url") if isinstance(p["image_url"], dict) else p["image_url"]).encode("utf-8")).hexdigest()
+            for p in (content if isinstance(content, list) else [])
+            if isinstance(p, dict) and p.get("type") == "image_url" and p.get("image_url")
+        ]
+        if txt or imgs:
+            canon.append((role, txt, imgs))
     if not canon:
         return ""
     raw = json.dumps({"scope": scope, "m": canon}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -423,7 +431,6 @@ class ModuGatewayServer(ThreadingHTTPServer):
         self._router_factory = router_factory
         self._shared_router: Optional[ProviderRouter] = None if router_factory else ProviderRouter(config_dir=config_dir)
         self._lock = threading.Lock()
-        self._sessions: "OrderedDict[str, Tuple[str, str]]" = OrderedDict()
         self._prefix_sessions: "OrderedDict[str, Tuple[str, str]]" = OrderedDict()
         self._activity: Deque[Dict[str, Any]] = deque(maxlen=MAX_ACTIVITY)
 
@@ -433,40 +440,26 @@ class ModuGatewayServer(ThreadingHTTPServer):
         assert self._shared_router is not None
         return self._shared_router
 
-    def remember_session(self, user_key: str, provider: str, conv_id: str) -> None:
-        if not user_key or not conv_id:
-            return
-        with self._lock:
-            self._sessions[user_key] = (provider, conv_id)
-            self._sessions.move_to_end(user_key)
-            while len(self._sessions) > MAX_SESSIONS:
-                self._sessions.popitem(last=False)
-
-    def lookup_session(self, user_key: str) -> Optional[Tuple[str, str]]:
-        if not user_key:
-            return None
-        with self._lock:
-            val = self._sessions.get(user_key)
-            if val:
-                self._sessions.move_to_end(user_key)
-            return val
-
     def remember_prefix_session(self, prefix_key: str, provider: str, conv_id: str) -> None:
         if not prefix_key or not conv_id:
             return
         with self._lock:
-            self._prefix_sessions[prefix_key] = (provider, conv_id)
+            prev = self._prefix_sessions.get(prefix_key)
+            # Two threads (or a used-up one) behind the same history: nobody can tell whose it is
+            self._prefix_sessions[prefix_key] = (provider, conv_id) if prev in (None, (provider, conv_id)) else _AMBIGUOUS
             self._prefix_sessions.move_to_end(prefix_key)
             while len(self._prefix_sessions) > MAX_SESSIONS:
                 self._prefix_sessions.popitem(last=False)
 
     def lookup_prefix_session(self, prefix_key: str) -> Optional[Tuple[str, str]]:
+        """Return the thread for this history once; regenerations and branches then start fresh."""
         if not prefix_key:
             return None
         with self._lock:
             val = self._prefix_sessions.get(prefix_key)
-            if val:
-                self._prefix_sessions.move_to_end(prefix_key)
+            if not val or val == _AMBIGUOUS:
+                return None
+            self._prefix_sessions[prefix_key] = _AMBIGUOUS
             return val
 
     def record_activity(
@@ -1322,19 +1315,22 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         conv_id: Optional[str] = str(explicit_cid) if explicit_cid else None
         session_reused = False
         orig_provider = provider
+        # Prefix sessions are per caller; the Authorization value only feeds this hash and is never stored
+        caller = hashlib.sha256(f"{self.headers.get('Authorization') or ''}\n{user_key}".encode("utf-8")).hexdigest()
+        scopes = [f"{p}|{caller}" for p in dict.fromkeys((provider, "auto"))]
 
-        if not conv_id and user_key and len(messages) > 1 and not models_list and not tools:
-            saved = srv.lookup_session(user_key)
-            if saved and (provider == "auto" or saved[0] == provider):
-                provider, conv_id = saved
-                session_reused = True
+        if conv_id and not models_list:
+            owner = router.conversation_owner(conv_id)
+            if owner and provider in ("auto", owner):
+                provider = owner  # continue on the issuing provider; a failure retries with the full prompt below
+            elif owner or provider in ("race", "council"):
+                conv_id = None  # the ID cannot reach its own thread here, so send the full history instead
 
         # Automatic native multi-turn via prefix-hash matching for stateless OpenAI clients
         if not conv_id and len(messages) >= 3 and not models_list and not tools:
-            prev_key = _messages_prefix_key(messages[:-1], scope=provider)
-            saved_p = srv.lookup_prefix_session(prev_key)
-            if not saved_p and provider != "auto":
-                saved_p = srv.lookup_prefix_session(_messages_prefix_key(messages[:-1], scope="auto"))
+            # Look up every scope so all copies of this history are used up together
+            hits = [srv.lookup_prefix_session(_messages_prefix_key(messages[:-1], scope=s)) for s in scopes]
+            saved_p = next((h for h in hits if h), None)
             if saved_p and (provider == "auto" or saved_p[0] == provider):
                 provider, conv_id = saved_p
                 session_reused = True
@@ -1358,13 +1354,10 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         def _store_sessions(res_provider: str, res_cid: str, assistant_text: str) -> None:
             if not res_cid:
                 return
-            if user_key:
-                srv.remember_session(user_key, res_provider, res_cid)
             if not tools and assistant_text:
                 next_msgs = list(messages) + [{"role": "assistant", "content": assistant_text}]
-                srv.remember_prefix_session(_messages_prefix_key(next_msgs, scope=orig_provider), res_provider, res_cid)
-                if orig_provider != "auto":
-                    srv.remember_prefix_session(_messages_prefix_key(next_msgs, scope="auto"), res_provider, res_cid)
+                for s in scopes:
+                    srv.remember_prefix_session(_messages_prefix_key(next_msgs, scope=s), res_provider, res_cid)
 
         if not stream:
             try:
@@ -1376,11 +1369,12 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     model=req_model if not conv_id else None,
                     models=models_list,
                     fallback_order=order_override,
-                    allow_fallbacks=allow_fallbacks,
+                    # A thread call carries only the last message; let it fail here and retry with the full prompt
+                    allow_fallbacks=allow_fallbacks and not conv_id,
                     attachments=vision_attachments or None,
                 )
             except ModuAPIError as exc:
-                if session_reused and conv_id:
+                if conv_id:
                     # Cached upstream thread expired — transparently retry fresh with full prompt
                     session_reused = False
                     conv_id = None
@@ -1588,13 +1582,13 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     model=req_model if not conv_id else None,
                     models=models_list,
                     fallback_order=order_override,
-                    allow_fallbacks=allow_fallbacks,
+                    allow_fallbacks=allow_fallbacks and not conv_id,
                     on_delta=on_delta,
                     on_status=on_status,
                     attachments=vision_attachments or None,
                 )
             except Exception:
-                if session_reused and conv_id and not stream_chunks:
+                if conv_id and not stream_chunks:
                     session_reused = False
                     conv_id = None
                     provider = orig_provider

@@ -21,6 +21,7 @@ USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+MAX_CONVERSATION_OWNERS = 5000
 
 # OpenRouter-style canonical model catalog
 MODEL_CATALOG: List[Dict[str, Any]] = [
@@ -489,6 +490,8 @@ class ProviderRouter:
             name: {"requests": 0, "successes": 0, "failures": 0, "total_latency_ms": 0, "last_error": None}
             for name in self._map
         }
+        # conversation_id -> provider that issued it, so an ID is never sent to another service
+        self._conv_owner: Dict[str, str] = {}
 
     def get(self, name: str) -> Any:
         key = (name or "auto").strip().lower()
@@ -825,6 +828,11 @@ class ProviderRouter:
             attachments=attachments,
         )
 
+    def conversation_owner(self, conversation_id: Optional[str]) -> Optional[str]:
+        """Provider that issued this conversation ID in this process, or None if unknown."""
+        with self._health_lock:
+            return self._conv_owner.get(conversation_id or "")
+
     def _execute_chain(
         self,
         prompt: str,
@@ -843,6 +851,10 @@ class ProviderRouter:
             if pk not in seen_pairs:
                 seen_pairs.add(pk)
                 deduped.append(item)
+        owner = self.conversation_owner(conversation_id)
+        if owner:
+            # Continue the thread where it lives; other providers get no ID (a foreign one would be misused)
+            deduped.sort(key=lambda item: item[0] != owner)
 
         for idx, (pname, pmode, mlabel) in enumerate(deduped):
             limit = PROVIDER_MAX_CHARS.get(pname)
@@ -856,6 +868,7 @@ class ProviderRouter:
                 )
                 continue
             prov = self.get(pname)
+            cid_arg = conversation_id if (pname == owner if owner else idx == 0) else None
             emitted = False
 
             def _guarded_delta(chunk: str) -> None:
@@ -870,7 +883,7 @@ class ProviderRouter:
                 if pname == "adot" and attachments:
                     res = prov.chat(
                         prompt,
-                        conversation_id=conversation_id if idx == 0 else None,
+                        conversation_id=cid_arg,
                         mode=pmode,
                         on_delta=_guarded_delta if on_delta else None,
                         on_status=on_status,
@@ -879,13 +892,19 @@ class ProviderRouter:
                 else:
                     res = prov.chat(
                         prompt,
-                        conversation_id=conversation_id if idx == 0 else None,
+                        conversation_id=cid_arg,
                         mode=pmode,
                         on_delta=_guarded_delta if on_delta else None,
                         on_status=on_status,
                     )
                 if res.text:
                     self._record_success(pname, res.latency_ms)
+                    if res.conversation_id:
+                        with self._health_lock:
+                            self._conv_owner.pop(res.conversation_id, None)
+                            self._conv_owner[res.conversation_id] = pname
+                            if len(self._conv_owner) > MAX_CONVERSATION_OWNERS:
+                                self._conv_owner.pop(next(iter(self._conv_owner)))
                     res.model = mlabel
                     res.fallback_used = idx > 0
                     res.attempts = attempts + [{"provider": pname, "ok": True, "latency_ms": res.latency_ms}]
