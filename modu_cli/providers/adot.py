@@ -199,37 +199,42 @@ class AdotProvider:
                     if not isinstance(d, dict):
                         return
                     etype = ev_name or str(d.get("type") or "")
-                    if etype in ("message.delta", "response.output_text.delta", "content_block_delta"):
-                        delta = d.get("delta") or d.get("text") or ""
-                        if isinstance(delta, dict):
-                            delta = delta.get("text") or ""
-                        if isinstance(delta, str) and delta:
+
+                    def _extract_content_text(items: Any) -> str:
+                        if not isinstance(items, list):
+                            return ""
+                        return "".join(
+                            str(c.get("text") or "")
+                            for c in items
+                            if isinstance(c, dict) and c.get("type") == "text"
+                        )
+
+                    if etype == "block.delta":
+                        content = (d.get("delta") or {}).get("content") or (d.get("message") or {}).get("content") or []
+                        delta = _extract_content_text(content)
+                        if delta:
                             chunks.append(delta)
                             if on_delta:
                                 on_delta(delta)
-                    elif etype in ("progress", "status", "tool.progress") and on_status:
-                        msg = d.get("message") or d.get("text") or d.get("status")
-                        if isinstance(msg, str) and msg.strip():
-                            on_status(msg.strip())
-                    elif etype in ("message.completed", "message.done", "response.completed"):
-                        for item in d.get("sources") or d.get("citations") or []:
-                            if isinstance(item, dict) and item.get("url") and item["url"] not in seen_urls:
-                                seen_urls.add(item["url"])
-                                sources.append({"title": str(item.get("title") or item["url"]), "url": str(item["url"])})
+                    elif etype in ("block.message", "block.done"):
+                        content = (d.get("message") or {}).get("content") or (d.get("delta") or {}).get("content") or []
                         if not chunks:
-                            msg_obj = d.get("message") if isinstance(d.get("message"), dict) else d
-                            if isinstance(msg_obj.get("content"), list):
-                                txt = "".join(
-                                    str(c.get("text") or "")
-                                    for c in msg_obj["content"]
-                                    if isinstance(c, dict) and c.get("type") == "text"
-                                )
-                            else:
-                                txt = str(msg_obj.get("text") or "")
+                            txt = _extract_content_text(content)
                             if txt:
                                 chunks.append(txt)
                                 if on_delta:
                                     on_delta(txt)
+                        for c in content if isinstance(content, list) else []:
+                            if isinstance(c, dict) and c.get("type") == "json":
+                                payload_obj = (c.get("json") or {}).get("payload") or {}
+                                for item in payload_obj.get("sources") or payload_obj.get("items") or []:
+                                    if isinstance(item, dict) and item.get("url") and item["url"] not in seen_urls:
+                                        seen_urls.add(item["url"])
+                                        sources.append({"title": str(item.get("title") or item["url"]), "url": str(item["url"])})
+                    elif etype in ("progress", "status", "tool.progress") and on_status:
+                        msg = d.get("message") or d.get("text") or d.get("status")
+                        if isinstance(msg, str) and msg.strip():
+                            on_status(msg.strip())
 
                 for raw in resp:
                     line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
