@@ -40,6 +40,7 @@ LEGACY_MODEL_IDS: List[Tuple[str, str]] = [
     ("eeumcube-speed", "daum-eeumcube"),
     ("eeumcube-balanced", "daum-eeumcube"),
     ("eeumcube-quality", "daum-eeumcube"),
+    ("talktalk", "kakao-ai4all"),
     ("toktok", "kakao-ai4all"),
     ("tts-1", "nc-varco-eeumcube"),
 ]
@@ -127,7 +128,7 @@ def build_models_payload(router: ProviderRouter) -> List[Dict[str, Any]]:
         prov = entry["provider"]
         st = stats.get(prov) if prov in stats else None
         status = "cooldown" if (st and st.get("cooldown_remaining_sec", 0) > 0) else "ready"
-        if prov == "toktok" and not router.toktok.has_cookies():
+        if prov == "talktalk" and not router.talktalk.has_cookies():
             status = "auth_required"
         data.append(
             {
@@ -571,8 +572,10 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 return
             pname = str(body.get("provider") or "").strip().lower()
             raw_val = str(body.get("raw") or "").strip()
-            if pname not in ("adot", "eeum", "toktok") or not raw_val:
-                self._err(400, "'provider' (adot|eeum|toktok) and 'raw' are required.", "invalid_request_error")
+            if pname == "toktok":
+                pname = "talktalk"
+            if pname not in ("adot", "eeum", "talktalk") or not raw_val:
+                self._err(400, "'provider' (adot|eeum|talktalk) and 'raw' are required.", "invalid_request_error")
                 return
             cookie_val = extract_cookie_from_curl(raw_val) or raw_val
             router.get(pname).set_cookie_header(cookie_val)
@@ -809,7 +812,7 @@ def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, api_key: Opti
     print(f"  - OpenAI API: http://{host}:{port}/v1", flush=True)
     if auto_gen:
         print(f"  - Security  : 외부 바인딩 감지 → 임시 API 키 자동 생성됨: {key}", flush=True)
-    print("  - Models    : mor/auto, mor/auto:fast, mor/auto:deep, mor/auto:race, skt/adot-all, daum/eeumcube(:quality), kakao/toktok", flush=True)
+    print("  - Models    : mor/auto, mor/auto:fast, mor/auto:deep, mor/auto:race, skt/adot-all, daum/eeumcube(:quality), kakao/talktalk", flush=True)
     print(f"  - TTS       : POST http://{host}:{port}/v1/audio/speech (NC 바르코 무료 한국어 TTS)", flush=True)
     try:
         srv.serve_forever()

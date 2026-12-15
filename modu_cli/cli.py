@@ -67,7 +67,7 @@ PROVIDER_LABELS = {
     "auto": "자동 (에이닷올 → 이음큐브 → 톡톡박사 폴백)",
     "adot": "SKT 에이닷올 (all.adot.ai · 무로그인)",
     "eeum": "다음 이음큐브 (eeumcube.daum.net · 무로그인 · 조사모드/TTS)",
-    "toktok": "카카오 톡톡박사 (ai4all.kakao.com · 카카오 쿠키 필요)",
+    "talktalk": "카카오 톡톡박사 (ai4all.kakao.com · 카카오 쿠키 필요)",
 }
 
 _BANNER_LINES = (
@@ -221,17 +221,17 @@ def _run_turn(
 
 
 def _pick_provider(current: str) -> str:
-    keys = ["auto", "adot", "eeum", "toktok"]
+    keys = ["auto", "adot", "eeum", "talktalk"]
     print(_c(f"프로바이더 선택 (현재: {current})", "1;36", sys.stdout))
     for i, k in enumerate(keys, 1):
         mark = _c(" ◀ 현재", "32", sys.stdout) if k == current else ""
-        print(f"  {i}. {k:7s} {PROVIDER_LABELS[k]}{mark}")
+        print(f"  {i}. {k:9s} {PROVIDER_LABELS[k]}{mark}")
     try:
         ch = input(_c("번호/이름 입력 (Enter 취소): ", "2", sys.stdout)).strip().lower()
     except (EOFError, KeyboardInterrupt):
         print()
         return current
-    alias = {"1": "auto", "2": "adot", "3": "eeum", "4": "toktok", "에이닷": "adot", "이음": "eeum", "톡톡": "toktok"}
+    alias = {"1": "auto", "2": "adot", "3": "eeum", "4": "talktalk", "toktok": "talktalk", "에이닷": "adot", "이음": "eeum", "톡톡": "talktalk"}
     res = alias.get(ch, ch)
     if res in keys:
         print(_c(f"✓ 프로바이더 변경: {res}", "32", sys.stdout))
@@ -450,7 +450,7 @@ def _handle_doctor(router: ProviderRouter, rest: List[str]) -> int:
         "service": service_status(),
         "mcp": [{"client": lbl, "registered": reg, "path": pth} for lbl, reg, pth in mcp_clients_status()],
     }
-    for name in ("adot", "eeum", "toktok"):
+    for name in ("adot", "eeum", "talktalk"):
         try:
             report["providers"][name] = router.get(name).status()
         except Exception as exc:
@@ -603,7 +603,7 @@ def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
         for pname, label in (
             ("adot", "SKT 에이닷올"),
             ("eeum", "다음 이음큐브 (익명 5회 한도 해제)"),
-            ("toktok", "카카오 톡톡박사"),
+            ("talktalk", "카카오 톡톡박사"),
         ):
             url, domains, hint = _PROVIDER_LOGIN_INFO[pname]
             # EumCube login goes through Daum/Kakao SSO so include kakao.com cookies too
@@ -831,7 +831,7 @@ def _handle_status(router: ProviderRouter, rest: List[str]) -> int:
     p.add_argument("--json", dest="as_json", action="store_true")
     ns = p.parse_args(rest)
     statuses = []
-    for name in ("adot", "eeum", "toktok"):
+    for name in ("adot", "eeum", "talktalk"):
         try:
             statuses.append(router.get(name).status())
         except Exception as exc:
@@ -864,6 +864,11 @@ _PROVIDER_LOGIN_INFO = {
         "https://logins.daum.net/accounts/loginform.do?url=https%3A%2F%2Feeumcube.daum.net%2Fmoai%3Fw%3Dai",
         ("eeumcube.daum.net", "daum.net"),
         "eeumcube.daum.net",
+    ),
+    "talktalk": (
+        "https://ai4all.kakao.com/",
+        ("ai4all.kakao.com", "kakao.com"),
+        "/api/v1/users/me",
     ),
     "toktok": (
         "https://ai4all.kakao.com/",
@@ -904,7 +909,7 @@ def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
         return _sync_existing_cli_cookies(router)
 
     p = argparse.ArgumentParser(prog="modu auth", description="프로바이더별 로그인/쿠키 관리 (adot · eeum · toktok · sync)")
-    p.add_argument("provider", choices=["adot", "eeum", "toktok"])
+    p.add_argument("provider", choices=["adot", "eeum", "talktalk", "toktok"])
     p.add_argument(
         "action",
         choices=["status", "login", "set-cookie", "import-curl", "import-browser", "logout"],
@@ -1112,7 +1117,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         parser.add_argument("-v", "--version", action="version", version=f"ModooRouter (mor) {__version__}")
         parser.add_argument("-M", "--model", default=None, help="오픈라우터식 모델 ID (예: modu/auto, skt/adot-all, daum/eeumcube:quality, modu/auto:race)")
-        parser.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "toktok"], default="auto", help="프로바이더 선택 (기본: auto)")
+        parser.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "talktalk", "toktok"], default="auto", help="프로바이더 선택 (기본: auto)")
         parser.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto", help="이음큐브 조사모드")
         parser.add_argument("-f", "--file", dest="files", action="append", default=[], help="프롬프트에 첨부할 로컬 파일 (반복 가능)")
         parser.add_argument("-s", "--system", default=None, help="시스템 프롬프트")

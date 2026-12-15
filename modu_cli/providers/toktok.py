@@ -28,7 +28,7 @@ CHATKIT_BASE_URL = "https://chatkit.kakao.com"
 
 
 class ToktokProvider:
-    name = "toktok"
+    name = "talktalk"
     display_name = "카카오 톡톡박사"
 
     def __init__(
@@ -122,13 +122,13 @@ class ToktokProvider:
 
     def status(self) -> Dict[str, Any]:
         if not self.has_cookies():
-            return {"provider": "toktok", "authenticated": False, "anonymous": False, "cookie_path": str(self.cookie_path)}
+            return {"provider": "talktalk", "authenticated": False, "anonymous": False, "cookie_path": str(self.cookie_path)}
         try:
             self.get_access_token(refresh=True)
             auth = True
         except ModuAPIError:
             auth = False
-        return {"provider": "toktok", "authenticated": auth, "anonymous": False, "cookie_path": str(self.cookie_path)}
+        return {"provider": "talktalk", "authenticated": auth, "anonymous": False, "cookie_path": str(self.cookie_path)}
 
     def list_schedules(self) -> Any:
         return self._aoa_req("GET", "/api/v1/send-schedules")
@@ -266,7 +266,7 @@ class ToktokProvider:
             st["last_conversation_id"] = tid
             atomic_write_text(self.state_path, json.dumps(st, ensure_ascii=False, indent=2))
         return ChatResponse(
-            provider="toktok",
+            provider="talktalk",
             conversation_id=tid,
             text="".join(chunks),
             sources=sources,

@@ -20,7 +20,7 @@
 
 - **OpenRouter 스타일 로컬 웹 대시보드 (`http://127.0.0.1:8790/`)**: 모델 카탈로그 & 상세 페이지, 실시간 SSE 스트리밍 채팅방, 3사 Compare Arena, 무료 한국어 TTS 스튜디오, Open WebUI·Cursor·Continue·Claude Desktop 앱별 연동 프리셋 내장
 - **OpenRouter 스타일 무료 한국어 AI API**:
-  - 모델 ID: `mor/auto`, `mor/auto:fast`, `mor/auto:deep`, `mor/auto:race`, `skt/adot-all`, `daum/eeumcube(:speed|:balanced|:quality)`, `kakao/toktok`, `nc/varco-tts`
+  - 모델 ID: `mor/auto`, `mor/auto:fast`, `mor/auto:deep`, `mor/auto:race`, `skt/adot-all`, `daum/eeumcube(:speed|:balanced|:quality)`, `kakao/talktalk`, `nc/varco-tts`
   - `POST /v1/chat/completions` (`models: [...]` 폴백 배열, `provider.order`, 스트리밍, `stop`, `response_format: json_object`)
   - `POST /v1/responses` (OpenAI Responses API, 스트리밍 지원)
   - `POST /v1/audio/speech` (**무료 한국어 NC 바르코 TTS API** 5종: `mina`, `marceline`, `leila`, `lucas`, `mathias`)
@@ -99,7 +99,7 @@ client = OpenAI(base_url="http://127.0.0.1:8790/v1", api_key="modu")
 # 1. OpenRouter 스타일 폴백 배열로 무료 한국어 LLM API 호출
 resp = client.chat.completions.create(
     model="modu/auto",
-    extra_body={"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/toktok"]},
+    extra_body={"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/talktalk"]},
     messages=[{"role": "user", "content": "한국어 RAG 핵심 설계 3가지"}],
 )
 print(resp.choices[0].message.content)

@@ -40,7 +40,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "aliases": ["modu/auto:fast", "mor-fast", "modu-fast"],
         "provider": "auto",
         "mode": "speed",
-        "order": ["adot", "eeum", "toktok"],
+        "order": ["adot", "eeum", "talktalk"],
         "owned_by": "modoorouter",
         "name": "ModooRouter Auto Fast (저지연 우선)",
         "description": "빠른 응답 우선 자동 폴백 라우터",
@@ -52,7 +52,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "aliases": ["modu/auto:deep", "mor-deep", "modu-deep", "modu-quality"],
         "provider": "auto",
         "mode": "quality",
-        "order": ["eeum", "adot", "toktok"],
+        "order": ["eeum", "adot", "talktalk"],
         "owned_by": "modoorouter",
         "name": "ModooRouter Auto Deep (깊은 조사 우선)",
         "description": "이음큐브 깊은 조사(quality) 우선, 한도 초과 시 에이닷올 자동 폴백",
@@ -126,9 +126,9 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "context_length": 32768,
     },
     {
-        "id": "kakao/toktok",
-        "aliases": ["toktok", "kakao", "kakao/ai4all"],
-        "provider": "toktok",
+        "id": "kakao/talktalk",
+        "aliases": ["talktalk", "toktok", "kakao/toktok", "kakao", "kakao/ai4all"],
+        "provider": "talktalk",
         "mode": "auto",
         "owned_by": "kakao-ai4all",
         "name": "카카오 톡톡박사 (ai4all)",
@@ -185,7 +185,7 @@ def resolve_model_spec(model: Optional[str]) -> Tuple[str, str, Optional[List[st
             elif suffix in ("quality", "deep", "reasoning"):
                 mode = "quality"
                 if prov == "auto":
-                    order = ["eeum", "adot", "toktok"]
+                    order = ["eeum", "adot", "talktalk"]
             elif suffix == "race":
                 prov = "race"
                 mode = "speed"
@@ -378,7 +378,7 @@ def load_json_file(path: Path) -> Dict[str, Any]:
 
 DEFAULT_USER_CONFIG: Dict[str, Any] = {
     "default_model": "mor/auto",
-    "fallback_order": ["adot", "eeum", "toktok"],
+    "fallback_order": ["adot", "eeum", "talktalk"],
     "default_voice": "mina",
     "timeout": 90,
     "api_key": "",
@@ -417,11 +417,17 @@ class ProviderRouter:
         timeout = int(self.user_config.get("timeout") or 90)
         self.adot = AdotProvider(config_dir=self.config_dir / "adot", timeout=timeout)
         self.eeum = EeumProvider(config_dir=self.config_dir / "eeum", timeout=timeout)
-        self.toktok = ToktokProvider(config_dir=self.config_dir / "toktok", timeout=timeout)
+        # Preserve legacy toktok cookie dir if talktalk dir does not exist yet
+        tt_dir = self.config_dir / "talktalk"
+        legacy_tt = self.config_dir / "toktok"
+        if not tt_dir.exists() and legacy_tt.exists():
+            tt_dir = legacy_tt
+        self.talktalk = ToktokProvider(config_dir=tt_dir, timeout=timeout)
+        self.toktok = self.talktalk  # backward-compatible attribute alias
         self._map: Dict[str, Any] = {
             "adot": self.adot,
             "eeum": self.eeum,
-            "toktok": self.toktok,
+            "talktalk": self.talktalk,
         }
         self._health_lock = threading.Lock()
         self._cooldown_until: Dict[str, float] = {}
@@ -433,9 +439,11 @@ class ProviderRouter:
 
     def get(self, name: str) -> Any:
         key = (name or "auto").strip().lower()
+        if key == "toktok":
+            key = "talktalk"
         if key in self._map:
             return self._map[key]
-        raise ModuAPIError(f"알 수 없는 프로바이더: {name} (가능: auto, adot, eeum, toktok)")
+        raise ModuAPIError(f"알 수 없는 프로바이더: {name} (가능: auto, adot, eeum, talktalk)")
 
     def is_in_cooldown(self, pname: str) -> bool:
         with self._health_lock:
@@ -505,12 +513,14 @@ class ProviderRouter:
         return out
 
     def _default_order(self, override: Optional[Sequence[str]] = None) -> List[str]:
-        raw = list(override) if override else list(self.user_config.get("fallback_order") or ["adot", "eeum", "toktok"])
+        raw = list(override) if override else list(self.user_config.get("fallback_order") or ["adot", "eeum", "talktalk"])
         order: List[str] = []
         for p in raw:
             k = p.strip().lower()
+            if k == "toktok":
+                k = "talktalk"
             if k in self._map and k not in order:
-                if k == "toktok" and not self.toktok.has_cookies():
+                if k == "talktalk" and not self.talktalk.has_cookies():
                     continue
                 order.append(k)
         if not order:
@@ -710,7 +720,7 @@ class ProviderRouter:
         providers: Optional[List[str]] = None,
         mode: str = "auto",
     ) -> List[ChatResponse]:
-        targets = providers or (["adot", "eeum", "toktok"] if self.toktok.has_cookies() else ["adot", "eeum"])
+        targets = providers or (["adot", "eeum", "talktalk"] if self.talktalk.has_cookies() else ["adot", "eeum"])
         results: Dict[str, ChatResponse] = {}
 
         def _worker(pname: str) -> None:

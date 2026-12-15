@@ -221,7 +221,7 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
     }}
     .m-ico.adot {{ background: rgba(59,130,246,0.18); color: #60a5fa; border: 1px solid rgba(96,165,250,0.3); }}
     .m-ico.eeum {{ background: rgba(251,113,133,0.16); color: #fb7185; border: 1px solid rgba(251,113,133,0.3); }}
-    .m-ico.toktok {{ background: rgba(250,204,21,0.16); color: #facc15; border: 1px solid rgba(250,204,21,0.3); }}
+    .m-ico.talktalk {{ background: rgba(250,204,21,0.16); color: #facc15; border: 1px solid rgba(250,204,21,0.3); }}
     .m-ico.auto, .m-ico.race {{ background: rgba(139,92,246,0.18); color: #c4b5fd; border: 1px solid rgba(167,139,250,0.3); }}
     .m-title {{ font-size: 14.5px; font-weight: 680; color: var(--text); }}
     .m-id {{
@@ -370,7 +370,7 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
           <label class="sb-chk"><span class="sb-chk-l"><input type="checkbox" value="auto" checked /><span class="p-dot ready"></span>ModooRouter Auto</span></label>
           <label class="sb-chk"><span class="sb-chk-l"><input type="checkbox" value="adot" checked /><span class="p-dot ready" id="dot-adot"></span>SKT 에이닷올</span><span class="p-lat" id="lat-adot">-</span></label>
           <label class="sb-chk"><span class="sb-chk-l"><input type="checkbox" value="eeum" checked /><span class="p-dot ready" id="dot-eeum"></span>다음 이음큐브</span><span class="p-lat" id="lat-eeum">-</span></label>
-          <label class="sb-chk"><span class="sb-chk-l"><input type="checkbox" value="toktok" checked /><span class="p-dot auth" id="dot-toktok"></span>카카오 톡톡박사</span><span class="p-lat" id="lat-toktok">-</span></label>
+          <label class="sb-chk"><span class="sb-chk-l"><input type="checkbox" value="talktalk" checked /><span class="p-dot auth" id="dot-talktalk"></span>카카오 톡톡박사</span><span class="p-lat" id="lat-talktalk">-</span></label>
         </div>
       </div>
 
@@ -451,7 +451,7 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
                 <option value="skt/adot-all">skt/adot-all (SKT 에이닷올)</option>
                 <option value="daum/eeumcube">daum/eeumcube (다음 이음큐브)</option>
                 <option value="daum/eeumcube:quality">daum/eeumcube:quality (Deep Research)</option>
-                <option value="kakao/toktok">kakao/toktok (카카오 톡톡박사)</option>
+                <option value="kakao/talktalk">kakao/talktalk (카카오 톡톡박사)</option>
               </select>
             </div>
             <span style="font-family:var(--mono);font-size:11.5px;color:var(--text-3);" id="chat-status">SSE Streaming Ready</span>
@@ -521,7 +521,7 @@ def render_dashboard_html(api_key_required: bool = False) -> str:
             <select class="chat-sel" id="auth-prov">
               <option value="adot">SKT 에이닷올 (adot)</option>
               <option value="eeum">다음 이음큐브 (eeum)</option>
-              <option value="toktok">카카오 톡톡박사 (toktok)</option>
+              <option value="talktalk">카카오 톡톡박사 (talktalk)</option>
             </select>
             <button class="btn primary" id="auth-save" type="button">Save Cookie</button>
             <button class="btn" id="auth-sync" type="button">Sync Standalone CLI Cookies</button>
@@ -558,7 +558,7 @@ client = OpenAI(base_url="${{origin}}/v1", api_key="mor")
 # 1. OpenRouter-style fallback chain
 resp = client.chat.completions.create(
     model="mor/auto",
-    extra_body={{"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/toktok"]}},
+    extra_body={{"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/talktalk"]}},
     messages=[{{"role": "user", "content": "한국어 RAG 설계 핵심 3가지"}}],
 )
 print(resp.choices[0].message.content)
@@ -570,7 +570,7 @@ speech.stream_to_file("hello.mp3")`,
 # 1) OpenAI API Connection:
 URL     : ${{origin}}/v1
 API Key : mor
-Models  : mor/auto, skt/adot-all, daum/eeumcube:quality, kakao/toktok
+Models  : mor/auto, skt/adot-all, daum/eeumcube:quality, kakao/talktalk
 
 # 2) Audio -> Text-to-Speech (무료 한국어 NC 바르코 TTS):
 Engine  : OpenAI
@@ -662,12 +662,13 @@ console.log(resp.choices[0].message.content);`,
       const id = (m.id || '').toLowerCase();
       if (id.startsWith('skt/')) return 'adot';
       if (id.startsWith('daum/') || id.startsWith('nc/')) return 'eeum';
-      if (id.startsWith('kakao/')) return 'toktok';
+      if (id.startsWith('kakao/')) return 'talktalk';
       return 'auto';
     }}
 
     const SVG_ARROW_R = '<svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>';
     const SVG_CHECK = '<svg viewBox="0 0 24 24" style="width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2.5;vertical-align:-1px;margin-right:3px;"><polyline points="20 6 9 17 4 12"/></svg>';
+    let _svgUid = 0;
 
     function provIconSvg(pk, size) {{
       const s = size || 18;
@@ -675,9 +676,10 @@ console.log(resp.choices[0].message.content);`,
         return `<svg width="${{s}}" height="${{s}}" viewBox="0 0 24 24" fill="none"><path d="M5 17.5c0-2.8 2.8-4.5 6.8-4.5h2.4M10.5 17.5L13.2 6.5c.4-1.3 1.5-1.3 1.9 0l3.2 11" stroke="#60A5FA" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19.5" cy="17.2" r="1.6" fill="#A855F7"/></svg>`;
       }}
       if (pk === 'eeum') {{
-        return `<svg width="${{s}}" height="${{s}}" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="eg" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FF4F6D"/><stop offset="55%" stop-color="#F97316"/><stop offset="100%" stop-color="#22D3EE"/></linearGradient></defs><path d="M12 3C7.2 3 4 8.2 4 14.5c0 2.6 1.2 4.5 2.8 4.5 1.1 0 1.8-.8 2.4-1.8.6 1 1.6 1.8 2.8 1.8s2.2-.8 2.8-1.8c.6 1 1.3 1.8 2.4 1.8 1.6 0 2.8-1.9 2.8-4.5C20 8.2 16.8 3 12 3Z" fill="url(#eg)"/><path d="M12 7.5l1.3 3.2 3.2 1.3-3.2 1.3L12 16.5l-1.3-3.2-3.2-1.3 3.2-1.3L12 7.5Z" fill="#0D0F14"/></svg>`;
+        const gid = 'eg_' + (++_svgUid);
+        return `<svg width="${{s}}" height="${{s}}" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="${{gid}}" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FF4F6D"/><stop offset="55%" stop-color="#F97316"/><stop offset="100%" stop-color="#22D3EE"/></linearGradient></defs><path d="M12 3C7.2 3 4 8.2 4 14.5c0 2.6 1.2 4.5 2.8 4.5 1.1 0 1.8-.8 2.4-1.8.6 1 1.6 1.8 2.8 1.8s2.2-.8 2.8-1.8c.6 1 1.3 1.8 2.4 1.8 1.6 0 2.8-1.9 2.8-4.5C20 8.2 16.8 3 12 3Z" fill="url(#${{gid}})"/><path d="M12 7.5l1.3 3.2 3.2 1.3-3.2 1.3L12 16.5l-1.3-3.2-3.2-1.3 3.2-1.3L12 7.5Z" fill="#0D0F14"/></svg>`;
       }}
-      if (pk === 'toktok') {{
+      if (pk === 'talktalk' || pk === 'toktok') {{
         return `<svg width="${{s}}" height="${{s}}" viewBox="0 0 24 24" fill="none"><path d="M12 3.5C6.8 3.5 2.5 6.8 2.5 10.9c0 2.6 1.7 4.9 4.3 6.2l-1.1 3.9 4.5-3c.6.1 1.2.1 1.8.1 5.2 0 9.5-3.3 9.5-7.2S17.2 3.5 12 3.5Z" fill="#FEE500"/><circle cx="8.8" cy="11" r="1.2" fill="#191919"/><circle cx="12" cy="11" r="1.2" fill="#191919"/><circle cx="15.2" cy="11" r="1.2" fill="#191919"/></svg>`;
       }}
       return `<svg width="${{s}}" height="${{s}}" viewBox="16 20 96 86" fill="none"><path d="M30 92V46c0-9 10-13 17-7l17 16" stroke="#60A5FA" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M98 92V46c0-9-10-13-17-7L64 55" stroke="#FACC15" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M64 55v39" stroke="#FB7185" stroke-width="13" stroke-linecap="round"/></svg>`;
@@ -871,7 +873,7 @@ console.log(resp.choices[0].message.content);`,
         const provs = dh.providers || {{}};
         lastProviderStats = provs;
         let totReq = 0, totOk = 0;
-        for (const p of ['adot', 'eeum', 'toktok']) {{
+        for (const p of ['adot', 'eeum', 'talktalk']) {{
           const s = provs[p] || {{}};
           totReq += s.requests || 0;
           totOk += s.successes || 0;

@@ -336,12 +336,12 @@
             <h3>카카오 톡톡박사 (ai4all)</h3>
             <p class="p-desc"><code>ai4all.kakao.com</code> 기반 카카오의 개인화 AI 비서. 브라우저 cURL 복사 한 번으로 터미널과 OpenAI SDK에 즉시 연결됩니다.</p>
             <ul class="p-list">
-              <li><code>modu auth toktok import-curl --clipboard</code> 원클릭 등록</li>
+              <li><code>mor auth talktalk import-curl --clipboard</code> 원클릭 등록</li>
               <li>카카오 톡톡박사 개인화 메모리 및 예약 브리핑 API 연동</li>
               <li><code>modu compare</code>에서 에이닷올·이음큐브와 동시 비교</li>
-              <li>OpenAI 모델 ID: <code>toktok</code></li>
+              <li>OpenAI 모델 ID: <code>talktalk</code></li>
             </ul>
-            <div class="p-cmd">$ modu -p toktok "오늘 일정 브리핑 정리해줘"</div>
+            <div class="p-cmd">$ mor -p talktalk "오늘 일정 브리핑 정리해줘"</div>
             <a class="p-link" href="#quickstart">쿠키 연동 방법 바로가기 →</a>
           </article>
         </div>
@@ -544,7 +544,7 @@ client = OpenAI(base_url="http://127.0.0.1:8790/v1", api_key="modu")
 # 1. OpenRouter 스타일 폴백 배열 & 자동 라우팅
 resp = client.chat.completions.create(
     model="modu/auto",
-    extra_body={"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/toktok"]},
+    extra_body={"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/talktalk"]},
     messages=[{"role": "user", "content": "한국어 RAG 파이프라인 설계 핵심 3가지"}],
 )
 print(resp.choices[0].message.content)
@@ -568,7 +568,7 @@ modu auth sync
 # 3. 브라우저에서 Copy as cURL 복사 후 클립보드로 간편 로그인
 modu auth adot import-curl --clipboard
 modu auth eeum import-curl --clipboard
-modu auth toktok import-curl --clipboard
+mor auth talktalk import-curl --clipboard
 
 # 4. Firefox / Zen 브라우저 쿠키 자동 추출도 지원
 modu auth eeum import-browser firefox
@@ -637,7 +637,7 @@ modu status</code></pre>
                 <td>카카오 계정 세션 기반 · 개인화 메모리</td>
                 <td>개인화 비서 · 예약 브리핑</td>
                 <td>—</td>
-                <td><code>toktok</code></td>
+                <td><code>talktalk</code></td>
               </tr>
               <tr>
                 <td>

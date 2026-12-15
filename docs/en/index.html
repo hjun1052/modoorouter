@@ -316,9 +316,9 @@
               <li>1-command cookie import via <code>import-curl --clipboard</code></li>
               <li>Personalized Kakao memory &amp; scheduled briefings</li>
               <li>Side-by-side benchmarking in <code>modu compare</code></li>
-              <li>OpenAI model ID: <code>toktok</code></li>
+              <li>OpenAI model ID: <code>talktalk</code></li>
             </ul>
-            <div class="p-cmd">$ modu -p toktok "Organize my daily briefing"</div>
+            <div class="p-cmd">$ mor -p talktalk "Organize my daily briefing"</div>
             <a class="p-link" href="#quickstart">See Cookie Import Steps →</a>
           </article>
         </div>
@@ -502,7 +502,7 @@ client = OpenAI(base_url="http://127.0.0.1:8790/v1", api_key="modu")
 
 resp = client.chat.completions.create(
     model="modu/auto",
-    extra_body={"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/toktok"]},
+    extra_body={"models": ["daum/eeumcube:quality", "skt/adot-all", "kakao/talktalk"]},
     messages=[{"role": "user", "content": "Give me 3 tips for Korean RAG pipelines."}],
 )
 print(resp.choices[0].message.content)
@@ -523,7 +523,7 @@ modu mcp install
 modu auth sync
 
 # Or import cookies from browser Copy as cURL / Firefox
-modu auth toktok import-curl --clipboard
+mor auth talktalk import-curl --clipboard
 modu auth eeum import-browser firefox
 modu status</code></pre>
           </div>
@@ -574,7 +574,7 @@ modu status</code></pre>
                 <td>Kakao account · Personal memory &amp; briefings</td>
                 <td>Personalized Assistant</td>
                 <td>—</td>
-                <td><code>toktok</code></td>
+                <td><code>talktalk</code></td>
               </tr>
               <tr>
                 <td><span class="t-brand"><span style="font-family:var(--mono);color:#a78bfa;">&gt;_</span>modu-auto</span></td>

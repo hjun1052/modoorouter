@@ -28,7 +28,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                     "items": {"type": "string"},
                     "description": "Optional ordered fallback list of model IDs",
                 },
-                "provider": {"type": "string", "enum": ["auto", "adot", "eeum", "toktok"], "description": "Legacy provider selector (default: auto)"},
+                "provider": {"type": "string", "enum": ["auto", "adot", "eeum", "talktalk", "toktok"], "description": "Legacy provider selector (default: auto)"},
                 "mode": {"type": "string", "enum": ["auto", "speed", "balanced", "quality"], "description": "EumCube depth mode (default: auto)"},
                 "conversation_id": {"type": "string", "description": "Optional conversation/thread ID"},
             },
@@ -49,7 +49,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                 "prompt": {"type": "string", "description": "Question to ask all providers"},
                 "providers": {
                     "type": "array",
-                    "items": {"type": "string", "enum": ["adot", "eeum", "toktok"]},
+                    "items": {"type": "string", "enum": ["adot", "eeum", "talktalk", "toktok"]},
                     "description": "Optional subset of providers",
                 },
             },
