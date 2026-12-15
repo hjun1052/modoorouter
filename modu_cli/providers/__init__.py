@@ -178,7 +178,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "name": "카카오 톡톡박사 (ai4all)",
         "description": "카카오 계정 쿠키 기반 개인화 메모리·예약 브리핑 AI",
         "capabilities": ["chat", "memory", "schedules"],
-        "context_length": 32768,
+        "context_length": 1000,
     },
     {
         "id": "nc/varco-tts",
@@ -531,7 +531,9 @@ class ProviderRouter:
             cooldown_sec = 60.0
         elif status in (500, 502, 503, 504):
             cooldown_sec = 30.0
-        elif status == 401:
+        elif status == 401 or (
+            status == 403 and isinstance(getattr(exc, "payload", None), dict) and exc.payload.get("code") == "ERR-AOA-10422"
+        ):
             cooldown_sec = 300.0
         with self._health_lock:
             st = self._stats[pname]
@@ -691,7 +693,7 @@ class ProviderRouter:
         )
 
         # Prefer Adot All as synthesizer (fast, no guest turn cap), falling back to remaining healthy providers
-        synth_order = [p for p in ("adot", "eeum", "talktalk") if p in self._default_order()]
+        synth_order = [p for p in ("adot", "eeum") if p in self._default_order()]  # talktalk: 입력 1,000자 제한
         if not synth_order:
             synth_order = [ok_drafts[0].provider]
         synth_chain = [(p, "speed" if p == "eeum" else "auto", "mor/auto:council") for p in synth_order]
