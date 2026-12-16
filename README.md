@@ -285,3 +285,13 @@ python3 -m unittest discover -s tests
 ---
 
 비공식 오픈소스 프로젝트입니다. 각 서비스의 이용약관을 지키는 범위에서 개인 개발과 연구 용도로 사용해 주시기 바랍니다. [MIT License](./LICENSE)
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=hjun1052%2Fmodoorouter&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=hjun1052/modoorouter&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=hjun1052/modoorouter&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=hjun1052/modoorouter&type=date&legend=top-left" />
+ </picture>
+</a>
