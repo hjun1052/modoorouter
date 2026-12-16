@@ -1,23 +1,39 @@
-# modu-ai-cli (modu)
+# ModooRouter (모두라우터 · mor)
 
-> Unified zero-dependency Python 3.9+ CLI, local OpenAI-compatible gateway (auto-fallback + free Korean TTS), and MCP server for Korean "모두의 AI" services: SKT A.ll (all.adot.ai), Daum EumCube (eeumcube.daum.net), and Kakao Dr.TalkTalk (ai4all.kakao.com).
+> Unified zero-dependency Python 3.9+ CLI, local OpenAI-compatible API gateway (:8790), web dashboard, and MCP server for Korea's 3 free "모두의 AI" services: SKT A.ll (all.adot.ai), Daum EumCube (eeumcube.daum.net), and Kakao Dr.TalkTalk (ai4all.kakao.com).
 
 - Website (Korean): https://hjun1052.github.io/modoorouter/
 - Website (English): https://hjun1052.github.io/modoorouter/en/
+- Free Korean TTS & STT Guide: https://hjun1052.github.io/modoorouter/free-korean-tts-api/
+- OpenAI API Guide: https://hjun1052.github.io/modoorouter/openai-api-guide/
+- 3-Provider Comparison: https://hjun1052.github.io/modoorouter/compare/
+- OmniRoute Integration Guide: https://hjun1052.github.io/modoorouter/omniroute-guide/
 - GitHub Repository: https://github.com/hjun1052/modoorouter
 - License: MIT
 - Platforms: macOS, Linux, Windows (Python 3.9+, 0 external dependencies)
 
 ## Core Capabilities
 
-1. **Unified Router & Auto-Fallback (`mor/auto`)**: Routes across SKT A.ll (`adot`), Daum EumCube (`eeum`), and Kakao Dr.TalkTalk (`talktalk`) with automatic failover on 429/5xx errors.
-2. **Parallel Comparison (`mor compare`)**: Queries multiple Korean AI providers simultaneously and displays answers and latency side by side.
-3. **Free Korean NC Varco TTS & Realtime Trends**: `mor tts` (5 Korean voices, MP3) and `mor trend` (live Daum realtime keywords) with no login required.
-4. **Unified OpenAI-Compatible Gateway (`mor serve` / `mor service`)**:
-   - `POST /v1/chat/completions` (`mor/auto`, `adot-all`, `eeumcube`, `eeumcube-speed`, `eeumcube-balanced`, `eeumcube-quality`, `talktalk`)
-   - `POST /v1/audio/speech` (OpenAI-compatible free Korean MP3 TTS)
-   - `GET /v1/trends`
-5. **Unified stdio MCP Server (`mor mcp install`)**: Registers `modu_chat`, `modu_compare`, `modu_models`, `modu_trend`, `modu_tts` in Claude Desktop, Cursor, Claude Code, and Antigravity.
+1. **Unified Router & Auto-Fallback (`mor/auto`)**:
+   - Routes across SKT A.ll (`skt/adot-all`), Daum EumCube (`daum/eeumcube`, `:speed`, `:balanced`, `:quality`), and Kakao Dr.TalkTalk (`kakao/talktalk`) with automatic failover on 403/429/5xx errors.
+   - Multi-model strategies: `mor race` (fastest response), `mor compare` (3-way side-by-side), `mor council` (`mor/auto:council`, 3-AI synthesis).
+   - Native multimodal & Korean document analysis: `mor -f file.hwp|pdf|docx|png "요약해줘"` and OpenAI Vision (`image_url`) / generic `type: "file"` uploads.
+2. **Free Korean TTS & Free Korean STT (OpenAI Audio API Compatible)**:
+   - **TTS (`POST /v1/audio/speech` · `mor tts`)**: NC Varco 5 Korean voices (`mina`, `marceline`, `leila`, `lucas`, `mathias`, no login required) + Kakao Newtone Deep TTS (`nana_ai`). Auto-splits long Korean text into seamless MP3.
+   - **STT (`POST /v1/audio/transcriptions` · `mor stt`)**: Free Korean speech-to-text with speaker diarization powered by SKT A.ll Note (OpenAI Whisper API compatible; auto-converts MP3/WAV/OGG to M4A via `ffmpeg`).
+3. **Free AI Image Generation (`POST /v1/images/generations` · `mor image`)**:
+   - Generates high-resolution PNG images via logged-in SKT A.ll account with OpenAI Images API format (`b64_json` + local proxy URL).
+4. **OpenAI-Compatible Gateway (`mor serve` / `mor service`) & Web Dashboard (`http://127.0.0.1:8790/`)**:
+   - `POST /v1/chat/completions`, `POST /v1/responses`, `POST /v1/compare`
+   - `POST /v1/audio/speech`, `POST /v1/audio/transcriptions`
+   - `POST /v1/images/generations`, `GET /v1/images/files/{id}`
+   - `GET /v1/models`, `GET /v1/trends`, `GET /v1/stats`, `GET /v1/activity`
+   - `GET/POST/DELETE /v1/schedules`, `GET/PUT/DELETE /v1/memories`
+   - Experimental Anthropic Messages API (`POST /v1/messages`) for basic SDK compatibility.
+   - Built-in local web dashboard with streaming chat + file/image upload, 3-way compare, TTS & STT studio, image generator, activity log, and 1-click browser login.
+5. **MCP Server (`mor mcp install`) & OmniRoute Integration (`mor omniroute install`)**:
+   - 9 stdio MCP tools (`modu_chat`, `modu_compare`, `modu_models`, `modu_trend`, `modu_tts`, `modu_stt`, `modu_image`, `modu_schedules`, `modu_memories`) for Claude Desktop, Cursor, Claude Code, and Antigravity.
+   - One-command registration into OmniRoute (`mor omniroute install`).
 
 ## Quick Install
 

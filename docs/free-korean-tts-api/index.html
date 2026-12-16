@@ -14,9 +14,9 @@
   <meta name="color-scheme" content="light dark" />
   <meta name="google-site-verification" content="XGrhtRwms4tTW7HyaE7XHIc2gG5BI-7yCKSFDv74REA" />
   <meta name="naver-site-verification" content="d50c6046f73990e97232ff403901be86e439bc40" />
-  <title>무료 한국어 TTS API — NC 바르코 5종 음성 · OpenAI /v1/audio/speech 무료 대체 (모두라우터)</title>
-  <meta name="description" content="로그인과 API 키 없이 바로 쓰는 무료 한국어 TTS API. NC 바르코(Varco) 한국어 목소리 5종을 OpenAI SDK(/v1/audio/speech), Open WebUI, 터미널 CLI로 무료 MP3 변환하는 방법." />
-  <meta name="keywords" content="무료 한국어 TTS API, 한국어 TTS 무료, NC 바르코 TTS, OpenAI TTS 무료 대체, v1 audio speech 한국어, Open WebUI 한국어 TTS, 모두라우터, ModooRouter" />
+  <title>무료 한국어 TTS · STT API — NC 바르코 음성합성 · 에이닷올 음성전사 · OpenAI 호환 (모두라우터)</title>
+  <meta name="description" content="API 키 없이 바로 쓰는 무료 한국어 TTS(NC 바르코 5종 · 카카오 뉴톤)와 무료 한국어 STT(Whisper 호환 · 화자분리) API. OpenAI SDK(/v1/audio/speech, /v1/audio/transcriptions), Open WebUI, CLI, 웹 대시보드 연동 가이드." />
+  <meta name="keywords" content="무료 한국어 TTS API, 무료 한국어 STT API, Whisper API 무료 대체, 한국어 음성인식 API, 한국어 TTS 무료, NC 바르코 TTS, OpenAI TTS 무료 대체, v1 audio speech 한국어, v1 audio transcriptions 한국어, Open WebUI 한국어 TTS, 모두라우터, ModooRouter" />
   <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />
   <link rel="canonical" href="https://hjun1052.github.io/modoorouter/free-korean-tts-api/" />
   <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg?v=3" />
@@ -69,6 +69,11 @@
             "@type": "Question",
             "name": "긴 한국어 문장도 한 번에 MP3로 변환되나요?",
             "acceptedAnswer": { "@type": "Answer", "text": "네. 모두라우터가 문장 경계 기준으로 UTF-8 바이트 길이를 자동 분할해 순차 합성한 뒤 하나의 MP3 파일로 자연스럽게 이어 붙여 반환합니다." }
+          },
+          {
+            "@type": "Question",
+            "name": "무료 한국어 STT(음성 → 텍스트 전사)도 지원하나요?",
+            "acceptedAnswer": { "@type": "Answer", "text": "네. 로그인한 SKT 에이닷올 계정을 연결하면 OpenAI Whisper 호환 엔드포인트(POST /v1/audio/transcriptions)와 mor stt 명령어, 웹 대시보드(#speech)에서 무료 한국어 음성 전사와 화자 분리를 바로 쓸 수 있습니다." }
           },
           {
             "@type": "Question",
@@ -190,6 +195,21 @@ mor tts "오늘 회의 일정을 알려드립니다." -v lucas --speed 1.15 -o b
       </div>
     </section>
 
+    <section class="wrap" id="stt">
+      <h2>무료 한국어 STT API (Whisper 호환 · 화자 분리)</h2>
+      <p class="lead">음성 파일(MP3 · M4A · WAV · OGG)을 한국어 텍스트로 전사해야 할 때도 OpenAI Whisper API 대신 <code>POST /v1/audio/transcriptions</code>를 그대로 쓸 수 있습니다. 로그인한 SKT 에이닷올 노트를 통해 화자 분리까지 무료로 제공합니다.</p>
+      <div class="code"><button class="copy" type="button">복사</button><pre tabindex="0"><code># 터미널 CLI로 바로 전사
+mor stt meeting.mp3
+
+# OpenAI Python SDK (Whisper API 그대로 호환)
+from openai import OpenAI
+client = OpenAI(base_url="http://127.0.0.1:8790/v1", api_key="mor")
+with open("meeting.mp3", "rb") as f:
+    result = client.audio.transcriptions.create(model="whisper-1", file=f)
+print(result.text)</code></pre></div>
+      <p class="note">로컬 웹 대시보드(<code>http://127.0.0.1:8790/#speech</code>)에서도 파일을 올려 바로 전사하고 복사할 수 있습니다.</p>
+    </section>
+
     <section class="wrap faq" id="faq">
       <h2>자주 묻는 질문</h2>
       <div>
@@ -207,6 +227,7 @@ mor tts "오늘 회의 일정을 알려드립니다." -v lucas --speed 1.15 -o b
         <li><a href="../">모두라우터 홈</a></li>
         <li><a href="../compare/">모두의 AI 3사 비교</a></li>
         <li><a href="../openai-api-guide/">OpenAI API 가이드</a></li>
+        <li><a href="../omniroute-guide/">OmniRoute 연동</a></li>
         <li><a href="https://hjun1052.github.io/eeumcube-cli/">이음큐브 CLI</a></li>
       </ul>
     </div>
