@@ -40,6 +40,7 @@ def detect_chromium_browsers() -> List[Tuple[str, str]]:
             ("Brave", "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
             ("Microsoft Edge", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
             ("Arc", "/Applications/Arc.app/Contents/MacOS/Arc"),
+            ("Cra", "/Applications/Cra.app/Contents/MacOS/Cra"),
             ("Vivaldi", "/Applications/Vivaldi.app/Contents/MacOS/Vivaldi"),
             ("Naver Whale", "/Applications/Whale.app/Contents/MacOS/Whale"),
             ("Dia", "/Applications/Dia.app/Contents/MacOS/Dia"),
@@ -255,13 +256,19 @@ def open_cdp_tab(port: int, url: str) -> bool:
     return False
 
 
-def launch_chromium_cdp(exe_path: str, profile_dir: Path, url: str, wait_sec: float = 10.0) -> Tuple[subprocess.Popen, int]:
+def launch_chromium_cdp(
+    exe_path: str,
+    profile_dir: Path,
+    url: str,
+    wait_sec: float = 10.0,
+    port: Optional[int] = None,
+) -> Tuple[subprocess.Popen, int]:
     """Launch a Chromium browser with a dedicated profile and remote debugging port."""
-    port = _pick_free_port()
+    actual_port = int(port) if port else _pick_free_port()
     profile_dir.mkdir(parents=True, exist_ok=True)
     cmd = [
         exe_path,
-        f"--remote-debugging-port={port}",
+        f"--remote-debugging-port={actual_port}",
         f"--user-data-dir={profile_dir}",
         "--no-first-run",
         "--no-default-browser-check",
@@ -271,9 +278,9 @@ def launch_chromium_cdp(exe_path: str, profile_dir: Path, url: str, wait_sec: fl
     deadline = time.monotonic() + wait_sec
     while time.monotonic() < deadline:
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=1) as r:
+            with urllib.request.urlopen(f"http://127.0.0.1:{actual_port}/json/version", timeout=1) as r:
                 if r.status == 200:
-                    return proc, port
+                    return proc, actual_port
         except Exception:
             time.sleep(0.25)
-    return proc, port
+    return proc, actual_port

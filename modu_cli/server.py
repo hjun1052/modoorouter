@@ -374,6 +374,7 @@ def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str
 
 
 _BROWSER_PROC_MAP = (
+    ("cra", "Cra"),
     ("arc", "Arc"),
     ("dia", "Dia"),
     ("brave", "Brave"),
@@ -1772,12 +1773,12 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 return
             action = str(body.get("action") or "open").strip().lower()
             login_url, domains = _LOGIN_URLS[pname]
-            cdp_port = int(body.get("cdp_port") or 9229)
+            active_port = int(body.get("cdp_port") or getattr(srv, "_cdp_port", 0) or 0)
 
             if action == "open":
                 browsers = detect_chromium_browsers()
                 if not browsers:
-                    self._err(400, "지원되는 Chromium 브라우저(Chrome/Arc/Brave/Edge/Dia 등)를 찾지 못했습니다.", "invalid_request_error")
+                    self._err(400, "지원되는 Chromium 브라우저(Chrome/Cra/Arc/Brave/Edge/Dia 등)를 찾지 못했습니다.", "invalid_request_error")
                     return
                 pref = str(body.get("browser") or "").strip().lower()
                 chosen_name, chosen_path = browsers[0]
@@ -1787,15 +1788,38 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                             chosen_name, chosen_path = bn, bp
                             break
                 try:
-                    launch_chromium_cdp(chosen_path, port=cdp_port)
-                    open_cdp_tab(cdp_port, login_url)
+                    # Reuse an already-running CDP login browser if alive
+                    reused = False
+                    if active_port:
+                        reused = open_cdp_tab(active_port, login_url)
+                    if not reused:
+                        cfg_base = (
+                            Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming"))
+                            if os.name == "nt"
+                            else Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+                        )
+                        profile_dir = cfg_base / "modu-ai-cli" / "cdp-profile"
+                        _, active_port = launch_chromium_cdp(chosen_path, profile_dir, login_url)
+                        srv._cdp_port = active_port
                 except Exception as exc:
                     self._err(502, f"브라우저 실행 실패: {exc}")
                     return
-                self._send_json(200, {"ok": True, "action": "open", "provider": pname, "browser": chosen_name, "cdp_port": cdp_port, "login_url": login_url})
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "action": "open",
+                        "provider": pname,
+                        "browser": chosen_name,
+                        "cdp_port": active_port,
+                        "login_url": login_url,
+                        "message": f"{chosen_name}에서 로그인 창을 열었습니다. 로그인 완료 후 '로그인 완료 · 쿠키 가져오기'를 눌러주세요.",
+                    },
+                )
                 return
 
             if action == "import":
+                cdp_port = active_port or 9229
                 try:
                     cookie_hdr = fetch_cdp_cookies(cdp_port, domains)
                 except Exception as exc:
@@ -1813,7 +1837,16 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 except Exception as exc:
                     self._err(502, f"쿠키 저장 실패: {exc}")
                     return
-                self._send_json(200, {"ok": True, "action": "import", "provider": pname, "cookies_imported": count})
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "action": "import",
+                        "provider": pname,
+                        "cookies_imported": count,
+                        "message": f"쿠키 {count}개를 가져와 연결했습니다!",
+                    },
+                )
                 return
 
             self._err(400, "action must be 'open' or 'import'.", "invalid_request_error")

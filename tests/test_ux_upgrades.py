@@ -243,11 +243,33 @@ class TestUXUpgrades(unittest.TestCase):
             self.assertIn("detected_via", info)
             self.assertIn("cdp_supported", info)
 
-            # Test import action with mocked cdp_auth
+            # Test open action with mocked launch_chromium_cdp
+            with mock.patch(
+                "modu_cli.cdp_auth.detect_chromium_browsers",
+                return_value=[("Cra", "/Applications/Cra.app/Contents/MacOS/Cra")],
+            ), mock.patch(
+                "modu_cli.cdp_auth.launch_chromium_cdp",
+                return_value=(None, 9333),
+            ) as mock_launch:
+                open_req = urllib.request.Request(
+                    f"{base}/v1/auth/browser-login",
+                    data=json.dumps({"provider": "adot", "browser": "Cra", "action": "open"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(open_req, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    open_res = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(open_res["ok"])
+                self.assertEqual(open_res["browser"], "Cra")
+                self.assertEqual(open_res["cdp_port"], 9333)
+                self.assertEqual(mock_launch.call_count, 1)
+
+            # Test import action with mocked cdp_auth (reusing srv._cdp_port == 9333)
             with mock.patch(
                 "modu_cli.cdp_auth.fetch_cdp_cookies",
                 return_value="SESSION=abc123; user=1",
-            ):
+            ) as mock_fetch:
                 login_req = urllib.request.Request(
                     f"{base}/v1/auth/browser-login",
                     data=json.dumps({"provider": "adot", "action": "import"}).encode("utf-8"),
@@ -259,6 +281,7 @@ class TestUXUpgrades(unittest.TestCase):
                     res = json.loads(resp.read().decode("utf-8"))
                 self.assertTrue(res["ok"])
                 self.assertIn("SESSION=abc123", fake.adot.saved_cookie)
+                self.assertEqual(mock_fetch.call_args[0][0], 9333)
         finally:
             srv.shutdown()
             srv.server_close()
