@@ -69,6 +69,7 @@ SUBCOMMANDS = {
     "key",
     "setup",
     "dashboard",
+    "dash",
     "update",
     "auth",
     "serve",
@@ -1403,7 +1404,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return _handle_key(router, rest)
             if sub == "setup":
                 return _handle_setup(router, rest)
-            if sub == "dashboard":
+            if sub in ("dashboard", "dash"):
                 return _handle_dashboard(rest)
             if sub == "update":
                 return _handle_update(rest)
@@ -1443,7 +1444,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 '  mor compare "2026년 코스피 전망"               3사 동시 병렬 비교\n'
                 "  mor setup / mor models / mor doctor            브라우저 자동 로그인 · 모델 목록 · 진단\n"
                 '  mor tts "안녕하세요" -o hi.mp3 --play          NC 바르코 무료 한국어 TTS\n'
-                "  mor serve --port 8790 / mor dashboard          OpenRouter급 게이트웨이 + 웹 대시보드\n"
+                "  mor serve --port 8790 / mor dash               OpenRouter급 게이트웨이 + 웹 대시보드\n"
             ),
         )
         parser.add_argument("-v", "--version", action="version", version=f"ModooRouter (mor) {__version__}")
