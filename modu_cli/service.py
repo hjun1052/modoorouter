@@ -95,7 +95,7 @@ def start_service() -> None:
     if sys.platform == "darwin":
         p = _launchd_plist()
         if not p.is_file():
-            raise RuntimeError("서비스가 미등록 상태입니다 (`modu service install` 먼저 실행).")
+            raise RuntimeError("서비스가 미등록 상태입니다 (`mor service install` 먼저 실행).")
         domain = f"gui/{os.getuid()}"
         res = subprocess.run(["launchctl", "kickstart", "-k", f"{domain}/{SERVICE_LABEL}"], capture_output=True, text=True)
         if res.returncode != 0:

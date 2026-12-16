@@ -463,7 +463,7 @@ def _run_repl(
 
 
 def _handle_models(router: ProviderRouter, rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu models", description="사용 가능한 오픈라우터식 모델 ID 목록")
+    p = argparse.ArgumentParser(prog="mor models", description="사용 가능한 오픈라우터식 모델 ID 목록")
     p.add_argument("--json", dest="as_json", action="store_true")
     ns = p.parse_args(rest)
     stats = router.stats()
@@ -486,7 +486,7 @@ def _handle_models(router: ProviderRouter, rest: List[str]) -> int:
 
 
 def _handle_race(router: ProviderRouter, rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu race", description="가용 프로바이더 병렬 호출 후 가장 빠른 응답 채택")
+    p = argparse.ArgumentParser(prog="mor race", description="가용 프로바이더 병렬 호출 후 가장 빠른 응답 채택")
     p.add_argument("prompt", nargs="+", help="질문")
     p.add_argument("-p", "--providers", help="쉼표로 구분된 프로바이더 목록 (예: adot,eeum)")
     p.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="speed")
@@ -562,7 +562,7 @@ def _handle_council(router: ProviderRouter, rest: List[str]) -> int:
 
 
 def _handle_doctor(router: ProviderRouter, rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu doctor", description="환경·세션·게이트웨이·MCP 종합 진단")
+    p = argparse.ArgumentParser(prog="mor doctor", description="환경·세션·게이트웨이·MCP 종합 진단")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--json", dest="as_json", action="store_true")
     ns = p.parse_args(rest)
@@ -609,17 +609,17 @@ def _handle_doctor(router: ProviderRouter, rest: List[str]) -> int:
             txt = _c("미등록 (선택: mor auth talktalk import-curl --clipboard)", "33", sys.stdout)
         print(f"  {name:8s} : {txt}")
     print(_c("\n[게이트웨이 & 데몬 & MCP]", "1;36", sys.stdout))
-    gw_ok = _c("실행 중 ✓", "32", sys.stdout) if report["gateway"]["reachable"] else _c("중지됨 (modu serve 또는 modu service install)", "33", sys.stdout)
+    gw_ok = _c("실행 중 ✓", "32", sys.stdout) if report["gateway"]["reachable"] else _c("중지됨 (mor serve 또는 mor service install)", "33", sys.stdout)
     svc_ok = _c("실행 중 ✓", "32", sys.stdout) if report["service"]["running"] else _c("중지됨", "2", sys.stdout)
     print(f"  Gateway(:{ns.port}) : {gw_ok}")
     print(f"  Daemon         : {svc_ok} ({report['service']['backend']})")
     reg_clients = [m["client"] for m in report["mcp"] if m["registered"]]
-    print(f"  MCP 등록       : {', '.join(reg_clients) if reg_clients else '없음 (modu mcp install)'}")
+    print(f"  MCP 등록       : {', '.join(reg_clients) if reg_clients else '없음 (mor mcp install)'}")
     return 0
 
 
 def _handle_key(router: ProviderRouter, rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu key", description="로컬 OpenAI 게이트웨이 API 키 관리 (선택 사항)")
+    p = argparse.ArgumentParser(prog="mor key", description="로컬 OpenAI 게이트웨이 API 키 관리 (선택 사항)")
     sub = p.add_subparsers(dest="key_cmd")
     sub.add_parser("show")
     sub.add_parser("create")
@@ -631,13 +631,13 @@ def _handle_key(router: ProviderRouter, rest: List[str]) -> int:
         if k:
             print(f"현재 API 키: {k}")
         else:
-            print("설정된 API 키가 없습니다. (로컬 127.0.0.1 무인증 모드 — 키 발급: `modu key create`)")
+            print("설정된 API 키가 없습니다. (로컬 127.0.0.1 무인증 모드 — 키 발급: `mor key create`)")
         return 0
     if cmd == "create":
         new_key = f"sk-modu-{secrets.token_urlsafe(24)}"
         save_user_config({"api_key": new_key}, router.config_dir)
         print(_c(f"✓ 새 API 키 생성 및 저장 완료: {new_key}", "32", sys.stdout))
-        print("  게이트웨이를 재시작하면(`modu service stop && modu service start`) 적용됩니다.")
+        print("  게이트웨이를 재시작하면(`mor service stop && mor service start`) 적용됩니다.")
         return 0
     if cmd == "clear":
         save_user_config({"api_key": ""}, router.config_dir)
@@ -810,10 +810,10 @@ def _handle_setup(router: ProviderRouter, rest: List[str]) -> int:
 
     # 3. Quick next steps
     print(_c("\n[3/3] 준비 완료!", "1;32", sys.stdout))
-    print("  • 바로 질문하기     : modu \"안녕하세요!\"")
-    print("  • 웹 대시보드+API   : modu serve --port 8790  → http://127.0.0.1:8790/")
-    print("  • 상시 백그라운드   : modu service install")
-    print("  • MCP 원클릭 등록   : modu mcp install")
+    print("  • 바로 질문하기     : mor \"안녕하세요!\"")
+    print("  • 웹 대시보드+API   : mor serve --port 8790  → http://127.0.0.1:8790/")
+    print("  • 상시 백그라운드   : mor service install")
+    print("  • MCP 원클릭 등록   : mor mcp install")
     return 0
 
 
@@ -840,12 +840,12 @@ def _handle_update(rest: List[str]) -> int:
 
 
 def _handle_dashboard(rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu dashboard", description="로컬 ModooRouter 웹 대시보드 열기")
+    p = argparse.ArgumentParser(prog="mor dash", description="로컬 ModooRouter 웹 대시보드 열기")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     ns = p.parse_args(rest)
     url = f"http://127.0.0.1:{ns.port}/"
     print(f"ModooRouter 웹 대시보드를 엽니다: {url}")
-    print("(서버가 꺼져 있다면 먼저 `modu serve` 또는 `modu service install`을 실행하세요.)")
+    print("(서버가 꺼져 있다면 먼저 `mor serve` 또는 `mor service install`을 실행하세요.)")
     try:
         webbrowser.open(url)
     except Exception:
@@ -854,7 +854,7 @@ def _handle_dashboard(rest: List[str]) -> int:
 
 
 def _handle_config(router: ProviderRouter, rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu config", description="기본 모델·폴백 순서·음성·타임아웃 설정 관리")
+    p = argparse.ArgumentParser(prog="mor config", description="기본 모델·폴백 순서·음성·타임아웃 설정 관리")
     sub = p.add_subparsers(dest="cfg_cmd")
     sub.add_parser("show")
     p_set = sub.add_parser("set")
@@ -910,7 +910,7 @@ def _handle_config(router: ProviderRouter, rest: List[str]) -> int:
 
 
 def _handle_compare(router: ProviderRouter, rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu compare", description="에이닷올 · 이음큐브 · 톡톡박사 동시 질문 비교")
+    p = argparse.ArgumentParser(prog="mor compare", description="에이닷올 · 이음큐브 · 톡톡박사 동시 질문 비교")
     p.add_argument("prompt", nargs="+", help="비교할 질문")
     p.add_argument("-p", "--providers", help="쉼표로 구분된 프로바이더 목록 (예: adot,eeum,talktalk)")
     p.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto")
@@ -940,7 +940,7 @@ def _handle_compare(router: ProviderRouter, rest: List[str]) -> int:
 
 
 def _handle_trend(router: ProviderRouter, rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu trend", description="실시간 트렌드 키워드 (이음큐브 무로그인)")
+    p = argparse.ArgumentParser(prog="mor trend", description="실시간 트렌드 키워드 (이음큐브 무로그인)")
     p.add_argument("--json", dest="as_json", action="store_true")
     ns = p.parse_args(rest)
     data = router.eeum.get_trends()
@@ -955,7 +955,7 @@ def _handle_trend(router: ProviderRouter, rest: List[str]) -> int:
 
 
 def _handle_tts(router: ProviderRouter, rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu tts", description="NC 바르코 무료 한국어 TTS (이음큐브 무로그인)")
+    p = argparse.ArgumentParser(prog="mor tts", description="NC 바르코 무료 한국어 TTS (이음큐브 무로그인)")
     p.add_argument("text", nargs="*", help="합성할 텍스트 (생략 시 stdin)")
     p.add_argument("-o", "--output", default="modu_tts.mp3")
     p.add_argument("-v", "--voice", default="mina", help=f"화자 ({', '.join(TTS_VOICES)})")
@@ -986,7 +986,7 @@ def _handle_tts(router: ProviderRouter, rest: List[str]) -> int:
 
 
 def _handle_status(router: ProviderRouter, rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu status", description="3사 프로바이더 연결 상태 확인")
+    p = argparse.ArgumentParser(prog="mor status", description="3사 프로바이더 연결 상태 확인")
     p.add_argument("--json", dest="as_json", action="store_true")
     ns = p.parse_args(rest)
     statuses = []
@@ -1094,8 +1094,8 @@ def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
         url, _, hint = _PROVIDER_LOGIN_INFO[ns.provider]
         print(f"브라우저에서 {ns.provider} 로그인 페이지를 엽니다: {url}")
         print(f"로그인 후 개발자 도구(Network 탭 -> {hint} 요청 우클릭 -> Copy as cURL) 복사 뒤:")
-        print(f"  modu auth {ns.provider} import-curl --clipboard")
-        print(f"(Firefox/Zen 사용 시: modu auth {ns.provider} import-browser firefox)")
+        print(f"  mor auth {ns.provider} import-curl --clipboard")
+        print(f"(Firefox/Zen 사용 시: mor auth {ns.provider} import-browser firefox)")
         try:
             webbrowser.open(url)
         except Exception:
@@ -1106,7 +1106,7 @@ def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
         if browser not in ("firefox", "zen"):
             print(
                 f"'{browser}' 브라우저는 OS 키체인/App-Bound 암호화 때문에 외부 직접 읽기가 제한됩니다.\n"
-                f"Copy as cURL 후 `modu auth {ns.provider} import-curl --clipboard`를 사용해 주세요.",
+                f"Copy as cURL 후 `mor auth {ns.provider} import-curl --clipboard`를 사용해 주세요.",
                 file=sys.stderr,
             )
             return 1
@@ -1137,7 +1137,7 @@ def _handle_auth(router: ProviderRouter, rest: List[str]) -> int:
 
 
 def _handle_service(rest: List[str]) -> int:
-    p = argparse.ArgumentParser(prog="modu service", description="백그라운드 상시 실행 관리 (launchd / systemd / schtasks)")
+    p = argparse.ArgumentParser(prog="mor service", description="백그라운드 상시 실행 관리 (launchd / systemd / schtasks)")
     sub = p.add_subparsers(dest="svc_cmd")
     p_in = sub.add_parser("install")
     p_in.add_argument("--host", default=DEFAULT_HOST)
@@ -1189,7 +1189,7 @@ def _handle_service(rest: List[str]) -> int:
 def _handle_mcp(rest: List[str]) -> int:
     if not rest:
         return ModuMCPServer().serve_stdio()
-    p = argparse.ArgumentParser(prog="modu mcp")
+    p = argparse.ArgumentParser(prog="mor mcp")
     sub = p.add_subparsers(dest="mcp_cmd")
     p_in = sub.add_parser("install")
     p_in.add_argument("targets", nargs="*")
@@ -1411,7 +1411,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if sub == "auth":
                 return _handle_auth(router, rest)
             if sub == "serve":
-                p = argparse.ArgumentParser(prog="modu serve")
+                p = argparse.ArgumentParser(prog="mor serve")
                 p.add_argument("--host", default=DEFAULT_HOST)
                 p.add_argument("--port", type=int, default=DEFAULT_PORT)
                 p.add_argument("--api-key", default=None)
@@ -1424,7 +1424,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if sub == "omniroute":
                 return _handle_omniroute(rest)
             if sub == "chat":
-                p = argparse.ArgumentParser(prog="modu chat")
+                p = argparse.ArgumentParser(prog="mor chat")
                 p.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "talktalk", "toktok"], default="auto")
                 p.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto")
                 p.add_argument("-M", "--model", default=None, help="오픈라우터식 모델 ID (예: skt/adot-all, daum/eeumcube:quality)")
