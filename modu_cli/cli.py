@@ -70,6 +70,7 @@ SUBCOMMANDS = {
     "setup",
     "dashboard",
     "dash",
+    "help",
     "update",
     "auth",
     "serve",
@@ -1368,8 +1369,77 @@ def _handle_omniroute(rest: List[str]) -> int:
     return 0
 
 
+def _print_help() -> None:
+    B = lambda s: _c(s, "1", sys.stdout)
+    C = lambda s: _c(s, "36", sys.stdout)
+    D = lambda s: _c(s, "2", sys.stdout)
+
+    def _row(cmd: str, desc: str) -> str:
+        return f"  {C(f'{cmd:<22}')} {desc}"
+
+    lines = [
+        f"{B(f'ModooRouter (mor) v{__version__}')} — 한국 무료 AI 3사 통합 라우터 {D('(에이닷올 · 이음큐브 · 톡톡박사)')}",
+        "",
+        B("사용법:"),
+        f"  {C('mor \"질문\"')}                  자동 폴백으로 바로 질문",
+        f"  {C('mor [옵션] \"질문\"')}           모델 · 파일 · 이어서 대화 지정",
+        f"  {C('mor <명령어> [인자]')}         서브커맨드 실행 {D('(상세: mor <명령어> -h)')}",
+        "",
+        B("대화 & 비교:"),
+        _row("chat", "대화형 터미널 REPL 시작 (인자 없이 `mor`만 쳐도 실행)"),
+        _row("compare", "3사(에이닷올·이음큐브·톡톡박사) 동시 병렬 비교"),
+        _row("race", "가장 먼저 응답한 프로바이더 답변 채택"),
+        _row("council", "3사 답변을 종합해 단일 결론 생성 (mor/auto:council)"),
+        _row("trend", "다음 실시간 트렌드 키워드 조회"),
+        "",
+        B("음성 & 이미지:"),
+        _row("tts", "무료 한국어 음성 합성 MP3 (NC 바르코 5종 · 카카오 뉴톤)"),
+        _row("stt", "무료 한국어 음성→텍스트 전사 · 화자 분리 (에이닷올)"),
+        _row("image", "무료 AI 이미지 생성 PNG (에이닷올)"),
+        "",
+        B("게이트웨이 & 연동:"),
+        _row("serve", "OpenAI 호환 API 게이트웨이 + 웹 대시보드 실행 (:8790)"),
+        _row("dash, dashboard", "웹 대시보드 브라우저로 열기"),
+        _row("service", "백그라운드 상시 실행 관리 (install/start/stop/logs)"),
+        _row("mcp", "Claude · Cursor · Antigravity MCP 서버 실행/자동 등록"),
+        _row("omniroute", "OmniRoute 감지 및 자동 등록 (status/install)"),
+        "",
+        B("계정 & 관리:"),
+        _row("setup", "브라우저 원클릭 로그인 마법사"),
+        _row("auth", "프로바이더별 쿠키·로그인 관리 (adot/eeum/talktalk/sync)"),
+        _row("models / status", "사용 가능한 모델 목록 / 3사 연결 상태 확인"),
+        _row("doctor / config", "환경·세션 종합 진단 / 기본 모델·폴백 순서 설정"),
+        _row("schedules / memories", "에이닷올 예약 작업 / 장기 메모리 관리"),
+        _row("key / update", "로컬 API 키 관리 / 최신 버전 업데이트"),
+        "",
+        B("주요 옵션:"),
+        _row("-M, --model ID", "모델 지정 (mor/auto, skt/adot-all, daum/eeumcube:quality)"),
+        _row("-p, --provider NAME", "프로바이더 지정 (auto, adot, eeum, talktalk)"),
+        _row("-m, --mode MODE", "이음큐브 조사모드 (auto, speed, balanced, quality)"),
+        _row("-f, --file PATH", "로컬 파일 첨부 — 코드·PDF·HWP·HWPX·이미지 (반복 가능)"),
+        _row("-c, --continue", "직전 대화를 이어서 진행"),
+        _row("-s, --system TEXT", "시스템 프롬프트 지정"),
+        _row("--fallback LIST", "커스텀 폴백 순서 (예: eeum,adot,talktalk)"),
+        _row("--conv ID", "특정 대화/스레드 ID 지정"),
+        _row("--json / --no-progress", "JSON 형식 출력 / 진행 스피너 숨김"),
+        _row("-h, --help / -v", "도움말 / 버전 출력"),
+        "",
+        B("예시:"),
+        f"  {D('$')} mor \"오늘 서울 날씨 어때?\"",
+        f"  {D('$')} mor -c \"방금 내용 표로 정리해줘\"",
+        f"  {D('$')} mor -f report.hwp \"핵심만 3줄 요약해줘\"",
+        f"  {D('$')} mor tts \"안녕하세요\" -o hi.mp3 --play",
+        f"  {D('$')} mor stt meeting.mp3",
+        f"  {D('$')} mor dash",
+    ]
+    print("\n".join(lines))
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] in ("-h", "--help", "help"):
+        _print_help()
+        return 0
     try:
         router = ProviderRouter()
         if args and args[0] in SUBCOMMANDS:
@@ -1431,35 +1501,24 @@ def main(argv: Optional[List[str]] = None) -> int:
                 ns = p.parse_args(rest)
                 return _run_repl(router, provider=ns.provider, mode=ns.mode, model=ns.model)
 
-        parser = argparse.ArgumentParser(
-            prog="mor",
-            description="ModooRouter (모두라우터) — 한국 무료 AI 3사 통합 API · CLI · MCP (별칭: modu, modoorouter)",
-            formatter_class=argparse.RawDescriptionHelpFormatter,
-            epilog=(
-                "사용 예시:\n"
-                '  mor "오늘 서울 날씨 어때?"                      자동 폴백 질문 (mor/auto)\n'
-                '  mor -M daum/eeumcube:quality "AI 분석"         오픈라우터식 모델 지정 (깊은 조사)\n'
-                '  mor race "빠른 요약"                           가장 빠른 프로바이더 응답 채택\n'
-                '  mor -f app.py "이 코드 리뷰해줘"               로컬 파일 첨부 질문\n'
-                '  mor compare "2026년 코스피 전망"               3사 동시 병렬 비교\n'
-                "  mor setup / mor models / mor doctor            브라우저 자동 로그인 · 모델 목록 · 진단\n"
-                '  mor tts "안녕하세요" -o hi.mp3 --play          NC 바르코 무료 한국어 TTS\n'
-                "  mor serve --port 8790 / mor dash               OpenRouter급 게이트웨이 + 웹 대시보드\n"
-            ),
-        )
+        parser = argparse.ArgumentParser(prog="mor", add_help=False)
+        parser.add_argument("-h", "--help", action="store_true")
         parser.add_argument("-v", "--version", action="version", version=f"ModooRouter (mor) {__version__}")
-        parser.add_argument("-M", "--model", default=None, help="오픈라우터식 모델 ID (예: mor/auto, mor/auto:council, skt/adot-all, daum/eeumcube:quality)")
-        parser.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "talktalk", "toktok"], default="auto", help="프로바이더 선택 (기본: auto)")
-        parser.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto", help="이음큐브 조사모드")
-        parser.add_argument("-f", "--file", dest="files", action="append", default=[], help="프롬프트에 첨부할 로컬 파일 (반복 가능)")
-        parser.add_argument("-s", "--system", default=None, help="시스템 프롬프트")
-        parser.add_argument("--fallback", default=None, help="커스텀 폴백 순서 (예: eeum,adot,talktalk)")
-        parser.add_argument("-c", "--continue", dest="continue_last", action="store_true", help="직전 대화를 이어서 진행")
-        parser.add_argument("--conv", dest="conv_id", help="특정 대화/스레드 ID")
+        parser.add_argument("-M", "--model", default=None)
+        parser.add_argument("-p", "--provider", choices=["auto", "adot", "eeum", "talktalk", "toktok"], default="auto")
+        parser.add_argument("-m", "--mode", choices=list(OPTIMIZATION_MODES), default="auto")
+        parser.add_argument("-f", "--file", dest="files", action="append", default=[])
+        parser.add_argument("-s", "--system", default=None)
+        parser.add_argument("--fallback", default=None)
+        parser.add_argument("-c", "--continue", dest="continue_last", action="store_true")
+        parser.add_argument("--conv", dest="conv_id")
         parser.add_argument("--no-progress", action="store_true")
         parser.add_argument("--json", dest="as_json", action="store_true")
-        parser.add_argument("prompt", nargs="*", help="질문 또는 서브커맨드 (chat, compare, race, models, trend, tts, schedules, memories, status, doctor, config, auth, serve, service, mcp)")
+        parser.add_argument("prompt", nargs="*")
         ns = parser.parse_args(args)
+        if ns.help:
+            _print_help()
+            return 0
 
         stdin_txt = sys.stdin.read().strip() if not sys.stdin.isatty() else ""
         prompt_arg = " ".join(ns.prompt).strip()
