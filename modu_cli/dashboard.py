@@ -176,6 +176,11 @@ _PAGE = r"""<!doctype html>
     .attach-chip button:hover { color: var(--bad); }
     .stt-box { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--side); white-space: pre-wrap; line-height: 1.65; }
     .browser-box { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--side); margin-bottom: 18px; }
+    dialog.modal { max-width: 440px; width: calc(100% - 32px); padding: 22px 24px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--ground); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+    dialog.modal::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
+    dialog.modal h3 { margin: 0 0 8px; font-size: 16px; }
+    .modal-list { display: grid; gap: 8px; margin: 16px 0; }
+    .modal-list .btn { justify-content: space-between; width: 100%; text-align: left; }
 
     /* Rendered answers */
     .answer > :first-child { margin-top: 0; }
@@ -436,6 +441,15 @@ _PAGE = r"""<!doctype html>
           </form>
           <p class="msg" id="auth-msg" role="status"></p>
         </div>
+        <dialog class="modal" id="browser-modal" aria-labelledby="browser-modal-title">
+          <h3 id="browser-modal-title">다른 브라우저로 로그인하기</h3>
+          <p class="sub small" id="browser-modal-msg" style="margin:0"></p>
+          <div class="modal-list" id="browser-modal-list"></div>
+          <div class="actions spread" style="margin-top:14px">
+            <button class="btn" id="browser-modal-curl" type="button">직접 cURL 붙여넣기</button>
+            <button class="btn" id="browser-modal-close" type="button">닫기</button>
+          </div>
+        </dialog>
         <div class="section narrow">
           <h2>이음큐브 출처 표시</h2>
           <p class="sub" style="margin:4px 0 14px">이음큐브 답변의 <code>[cite-N]</code> 표기를 어떻게 보여줄지 선택할 수 있습니다.</p>
@@ -1189,11 +1203,59 @@ _PAGE = r"""<!doctype html>
         }
       } catch (_) {}
     }
-    $('auth-browser-open').addEventListener('click', () => {
-      const provider = $('auth-prov').value;
-      authCall('/v1/auth/browser-login', { provider, browser: detectedBrowser, action: 'open' }, d =>
-        d.message || (PROVIDERS[provider].name + ' 로그인 페이지를 열었습니다.'));
+    async function openBrowserLogin(provider, browserChoice) {
+      const msg = $('auth-msg');
+      msg.className = 'msg sub';
+      msg.textContent = (browserChoice ? browserChoice + '에서 ' : '') + '로그인 창을 여는 중...';
+      try {
+        const r = await fetch('/v1/auth/browser-login', {
+          method: 'POST',
+          headers: hdrs(),
+          body: JSON.stringify({ provider, browser: browserChoice, action: 'open' }),
+        });
+        if (!r.ok) throw new Error(await httpError(r));
+        const d = await r.json();
+        if (!d.ok && d.reason === 'cdp_unavailable') {
+          msg.textContent = d.message || '브라우저 자동 연결에 실패했습니다.';
+          msg.className = 'msg bad';
+          showBrowserPickerModal(provider, d);
+          return;
+        }
+        if (!d.ok) throw new Error(d.message || '브라우저 실행 실패');
+        msg.textContent = d.message || (PROVIDERS[provider].name + ' 로그인 페이지를 열었습니다.');
+        msg.className = 'msg ok';
+      } catch (e) {
+        msg.textContent = failText(e);
+        msg.className = 'msg bad';
+      }
+    }
+    function showBrowserPickerModal(provider, info) {
+      const dlg = $('browser-modal');
+      $('browser-modal-msg').textContent = info.message || '현재 브라우저에서 원격 로그인을 열지 못했습니다. 아래 브라우저 중 하나를 선택하세요.';
+      const list = $('browser-modal-list');
+      const alts = Array.isArray(info.alternatives) ? info.alternatives : [];
+      if (alts.length) {
+        list.innerHTML = alts.map(a =>
+          `<button class="btn primary" type="button" data-pick="${esc(a.name)}"><span>${esc(a.name)}로 로그인 창 열기</span><span class="small">${a.mode === 'firefox' ? '쿠키 자동 읽기' : 'CDP 원클릭'}</span></button>`
+        ).join('');
+        list.querySelectorAll('[data-pick]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            dlg.close();
+            openBrowserLogin(provider, btn.dataset.pick);
+          });
+        });
+      } else {
+        list.innerHTML = `<p class="small sub" style="margin:4px 0">설치된 다른 지원 브라우저를 찾지 못했습니다. 아래 버튼으로 로그인 페이지를 열고 cURL을 붙여넣어 주세요.</p>` +
+          (info.login_url ? `<a class="btn primary" href="${esc(info.login_url)}" target="_blank" rel="noopener noreferrer">새 탭에서 로그인 페이지 열기</a>` : '');
+      }
+      if (typeof dlg.showModal === 'function') dlg.showModal();
+    }
+    $('browser-modal-close').addEventListener('click', () => $('browser-modal').close());
+    $('browser-modal-curl').addEventListener('click', () => {
+      $('browser-modal').close();
+      $('auth-raw').focus();
     });
+    $('auth-browser-open').addEventListener('click', () => openBrowserLogin($('auth-prov').value, detectedBrowser));
     $('auth-browser-import').addEventListener('click', () => {
       const provider = $('auth-prov').value;
       authCall('/v1/auth/browser-login', { provider, browser: detectedBrowser, action: 'import' }, d =>

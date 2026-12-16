@@ -256,6 +256,17 @@ def open_cdp_tab(port: int, url: str) -> bool:
     return False
 
 
+def is_cdp_alive(port: int, timeout: float = 1.0) -> bool:
+    """Return True if a Chromium CDP endpoint responds on 127.0.0.1:<port>."""
+    if not port:
+        return False
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=timeout) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
 def launch_chromium_cdp(
     exe_path: str,
     profile_dir: Path,
@@ -277,10 +288,7 @@ def launch_chromium_cdp(
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     deadline = time.monotonic() + wait_sec
     while time.monotonic() < deadline:
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{actual_port}/json/version", timeout=1) as r:
-                if r.status == 200:
-                    return proc, actual_port
-        except Exception:
-            time.sleep(0.25)
+        if is_cdp_alive(actual_port, timeout=1.0):
+            return proc, actual_port
+        time.sleep(0.25)
     return proc, actual_port

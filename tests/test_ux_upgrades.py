@@ -243,14 +243,44 @@ class TestUXUpgrades(unittest.TestCase):
             self.assertIn("detected_via", info)
             self.assertIn("cdp_supported", info)
 
-            # Test open action with mocked launch_chromium_cdp
+            # Test open action when CDP fails -> returns cdp_unavailable + alternatives for modal
+            with mock.patch(
+                "modu_cli.cdp_auth.detect_chromium_browsers",
+                return_value=[
+                    ("Cra", "/Applications/Cra.app/Contents/MacOS/Cra"),
+                    ("Google Chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+                ],
+            ), mock.patch(
+                "modu_cli.cdp_auth.launch_chromium_cdp",
+                return_value=(None, 9332),
+            ), mock.patch(
+                "modu_cli.cdp_auth.is_cdp_alive",
+                return_value=False,
+            ):
+                fail_req = urllib.request.Request(
+                    f"{base}/v1/auth/browser-login",
+                    data=json.dumps({"provider": "adot", "browser": "Cra", "action": "open"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(fail_req, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    fail_res = json.loads(resp.read().decode("utf-8"))
+                self.assertFalse(fail_res["ok"])
+                self.assertEqual(fail_res["reason"], "cdp_unavailable")
+                self.assertTrue(any(a["name"] == "Google Chrome" for a in fail_res["alternatives"]))
+
+            # Test open action with mocked launch_chromium_cdp + is_cdp_alive=True
             with mock.patch(
                 "modu_cli.cdp_auth.detect_chromium_browsers",
                 return_value=[("Cra", "/Applications/Cra.app/Contents/MacOS/Cra")],
             ), mock.patch(
                 "modu_cli.cdp_auth.launch_chromium_cdp",
                 return_value=(None, 9333),
-            ) as mock_launch:
+            ) as mock_launch, mock.patch(
+                "modu_cli.cdp_auth.is_cdp_alive",
+                return_value=True,
+            ):
                 open_req = urllib.request.Request(
                     f"{base}/v1/auth/browser-login",
                     data=json.dumps({"provider": "adot", "browser": "Cra", "action": "open"}).encode("utf-8"),
@@ -294,6 +324,7 @@ class TestUXUpgrades(unittest.TestCase):
             self.assertIn('id="chat-file-btn"', html)
             self.assertIn('id="stt-form"', html)
             self.assertIn('id="auth-browser-open"', html)
+            self.assertIn('id="browser-modal"', html)
             self.assertIn("ANTHROPIC_BASE_URL", html)
         finally:
             srv.shutdown()

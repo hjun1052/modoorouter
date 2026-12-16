@@ -1763,7 +1763,15 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             if not self._is_loopback_client():
                 self._err(403, "Localhost only.", "invalid_request_error")
                 return
-            from .cdp_auth import detect_chromium_browsers, fetch_cdp_cookies, launch_chromium_cdp, open_cdp_tab
+            import webbrowser
+            from .cdp_auth import (
+                detect_chromium_browsers,
+                fetch_cdp_cookies,
+                is_cdp_alive,
+                launch_chromium_cdp,
+                open_cdp_tab,
+            )
+            from .providers import read_firefox_cookies
 
             pname = str(body.get("provider") or "adot").strip().lower()
             if pname == "toktok":
@@ -1775,22 +1783,70 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             login_url, domains = _LOGIN_URLS[pname]
             active_port = int(body.get("cdp_port") or getattr(srv, "_cdp_port", 0) or 0)
 
+            def _build_alternatives(exclude: str = "") -> List[Dict[str, str]]:
+                alts: List[Dict[str, str]] = []
+                ex = exclude.lower()
+                for bn, _ in detect_chromium_browsers():
+                    if ex and ex == bn.lower():
+                        continue
+                    alts.append({"name": bn, "mode": "cdp"})
+                if sys.platform == "darwin":
+                    if Path("/Applications/Firefox.app").exists() and ex != "firefox":
+                        alts.append({"name": "Firefox", "mode": "firefox"})
+                    if Path("/Applications/Zen.app").exists() or Path("/Applications/Zen Browser.app").exists():
+                        if ex != "zen":
+                            alts.append({"name": "Zen", "mode": "firefox"})
+                return alts
+
             if action == "open":
-                browsers = detect_chromium_browsers()
-                if not browsers:
-                    self._err(400, "지원되는 Chromium 브라우저(Chrome/Cra/Arc/Brave/Edge/Dia 등)를 찾지 못했습니다.", "invalid_request_error")
+                pref = str(body.get("browser") or "").strip()
+                pref_low = pref.lower()
+
+                # Firefox / Zen: open in user's browser directly and extract via SQLite on import
+                if pref_low in ("firefox", "zen"):
+                    try:
+                        webbrowser.open(login_url)
+                    except Exception:
+                        pass
+                    srv._login_mode = "firefox"
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "action": "open",
+                            "mode": "firefox",
+                            "provider": pname,
+                            "browser": pref or "Firefox",
+                            "login_url": login_url,
+                            "message": f"{pref or 'Firefox'}에서 로그인 페이지를 열었습니다. 로그인 완료 후 '로그인 완료 · 쿠키 가져오기'를 눌러주세요.",
+                        },
+                    )
                     return
-                pref = str(body.get("browser") or "").strip().lower()
+
+                browsers = detect_chromium_browsers()
+                if pref_low == "safari" or not browsers:
+                    self._send_json(
+                        200,
+                        {
+                            "ok": False,
+                            "reason": "cdp_unavailable",
+                            "browser": pref or "Safari",
+                            "login_url": login_url,
+                            "alternatives": _build_alternatives(pref),
+                            "message": f"{pref or '현재 브라우저'}는 원클릭 쿠키 가져오기를 지원하지 않습니다. 아래 브라우저 중 하나를 선택하거나 cURL로 연결해 주세요.",
+                        },
+                    )
+                    return
+
                 chosen_name, chosen_path = browsers[0]
-                if pref:
+                if pref_low:
                     for bn, bp in browsers:
-                        if pref in bn.lower():
+                        if pref_low in bn.lower():
                             chosen_name, chosen_path = bn, bp
                             break
                 try:
-                    # Reuse an already-running CDP login browser if alive
                     reused = False
-                    if active_port:
+                    if active_port and is_cdp_alive(active_port, timeout=0.8):
                         reused = open_cdp_tab(active_port, login_url)
                     if not reused:
                         cfg_base = (
@@ -1799,16 +1855,41 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                             else Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
                         )
                         profile_dir = cfg_base / "modu-ai-cli" / "cdp-profile"
-                        _, active_port = launch_chromium_cdp(chosen_path, profile_dir, login_url)
+                        _, active_port = launch_chromium_cdp(chosen_path, profile_dir, login_url, wait_sec=4.0)
+                        if not is_cdp_alive(active_port, timeout=1.0):
+                            self._send_json(
+                                200,
+                                {
+                                    "ok": False,
+                                    "reason": "cdp_unavailable",
+                                    "browser": chosen_name,
+                                    "login_url": login_url,
+                                    "alternatives": _build_alternatives(chosen_name),
+                                    "message": f"{chosen_name}에서 원격 로그인(CDP) 포트가 열리지 않았습니다. (이미 실행 중인 싱글 인스턴스 브라우저일 수 있습니다) 아래 다른 브라우저를 선택해 열어보세요.",
+                                },
+                            )
+                            return
                         srv._cdp_port = active_port
+                    srv._login_mode = "cdp"
                 except Exception as exc:
-                    self._err(502, f"브라우저 실행 실패: {exc}")
+                    self._send_json(
+                        200,
+                        {
+                            "ok": False,
+                            "reason": "cdp_unavailable",
+                            "browser": chosen_name,
+                            "login_url": login_url,
+                            "alternatives": _build_alternatives(chosen_name),
+                            "message": f"{chosen_name} 실행 실패: {exc}. 다른 브라우저를 선택하거나 cURL로 연결해 주세요.",
+                        },
+                    )
                     return
                 self._send_json(
                     200,
                     {
                         "ok": True,
                         "action": "open",
+                        "mode": "cdp",
                         "provider": pname,
                         "browser": chosen_name,
                         "cdp_port": active_port,
@@ -1819,9 +1900,13 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                 return
 
             if action == "import":
-                cdp_port = active_port or 9229
+                login_mode = getattr(srv, "_login_mode", "cdp")
                 try:
-                    cookie_hdr = fetch_cdp_cookies(cdp_port, domains)
+                    if login_mode == "firefox":
+                        cookie_hdr = read_firefox_cookies(domains)
+                    else:
+                        cdp_port = active_port or 9229
+                        cookie_hdr = fetch_cdp_cookies(cdp_port, domains)
                 except Exception as exc:
                     self._err(502, f"브라우저 쿠키 가져오기 실패: {exc}")
                     return
