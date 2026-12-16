@@ -14,6 +14,8 @@ import re
 import secrets
 import shutil
 import socket
+import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -310,14 +312,35 @@ _VISION_OPENER = urllib.request.build_opener(
 
 
 def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Extract OpenAI Vision image_url parts (data: URI or public http(s) URL) into native attachments."""
+    """Extract OpenAI Vision image_url parts and native file parts (PDF/DOCX/HWP/PNG/JPG) into attachments."""
     out: List[Dict[str, Any]] = []
+    allowed_file_exts = {".jpg", ".jpeg", ".png", ".pdf", ".doc", ".docx", ".hwp", ".hwpx"}
     for idx, m in enumerate(messages):
         content = m.get("content")
         if not isinstance(content, list):
             continue
         for p_idx, part in enumerate(content):
-            if not isinstance(part, dict) or part.get("type") != "image_url":
+            if not isinstance(part, dict):
+                continue
+            ptype = part.get("type")
+            if ptype == "file":
+                fobj = part.get("file") if isinstance(part.get("file"), dict) else part
+                fname = Path(str(fobj.get("filename") or f"file_{idx}_{p_idx}.bin")).name
+                b64 = str(fobj.get("data_base64") or fobj.get("file_data") or "").strip()
+                if b64.startswith("data:") and ";base64," in b64:
+                    b64 = b64.split(";base64,", 1)[1]
+                ext = Path(fname).suffix.lower()
+                if not b64 or ext not in allowed_file_exts:
+                    continue
+                mime = str(fobj.get("mime_type") or mimetypes.guess_type(fname)[0] or "application/octet-stream")
+                try:
+                    raw = base64.b64decode(b64)
+                    if 0 < len(raw) <= MAX_VISION_FETCH_BYTES:
+                        out.append({"filename": fname, "mime_type": mime, "data": raw})
+                except Exception:
+                    continue
+                continue
+            if ptype != "image_url":
                 continue
             iu = part.get("image_url")
             url = str(iu.get("url") if isinstance(iu, dict) else (iu or "")).strip()
@@ -335,7 +358,7 @@ def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str
                     continue
             elif url.startswith(("http://", "https://")) and _is_safe_public_url(url):
                 try:
-                    req = urllib.request.Request(url, headers={"User-Agent": "ModooRouter/0.5"})
+                    req = urllib.request.Request(url, headers={"User-Agent": "ModooRouter/0.6"})
                     with _VISION_OPENER.open(req, timeout=10) as resp:
                         mime = str(resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
                         if not _IMAGE_MIME_RE.fullmatch(mime):
@@ -348,6 +371,89 @@ def _extract_vision_attachments(messages: List[Dict[str, Any]]) -> List[Dict[str
                 except Exception:
                     continue
     return out
+
+
+_BROWSER_PROC_MAP = (
+    ("arc", "Arc"),
+    ("dia", "Dia"),
+    ("brave", "Brave"),
+    ("vivaldi", "Vivaldi"),
+    ("edge", "Edge"),
+    ("msedge", "Edge"),
+    ("opera", "Opera"),
+    ("whale", "Whale"),
+    ("firefox", "Firefox"),
+    ("zen", "Zen"),
+    ("safari", "Safari"),
+    ("chrome", "Chrome"),
+    ("chromium", "Chromium"),
+)
+
+
+def _detect_client_browser(client_port: int, user_agent: str = "") -> Dict[str, Any]:
+    """Identify the local browser connected to the dashboard via loopback TCP peer port -> PID."""
+    pid: Optional[int] = None
+    proc_name = ""
+    if client_port > 0:
+        try:
+            if sys.platform in ("darwin", "linux") and shutil.which("lsof"):
+                out = subprocess.check_output(
+                    ["lsof", "-nP", f"-iTCP:{client_port}", "-sTCP:ESTABLISHED", "-F", "pc"],
+                    stderr=subprocess.DEVNULL,
+                    timeout=1.5,
+                    text=True,
+                )
+                cur_pid: Optional[int] = None
+                cur_cmd = ""
+                my_pid = os.getpid()
+                for line in out.splitlines():
+                    if line.startswith("p"):
+                        if cur_pid and cur_pid != my_pid:
+                            pid, proc_name = cur_pid, cur_cmd
+                            break
+                        cur_pid = int(line[1:]) if line[1:].isdigit() else None
+                        cur_cmd = ""
+                    elif line.startswith("c"):
+                        cur_cmd = line[1:]
+                if not pid and cur_pid and cur_pid != my_pid:
+                    pid, proc_name = cur_pid, cur_cmd
+            elif os.name == "nt":
+                out = subprocess.check_output(["netstat", "-ano", "-p", "TCP"], stderr=subprocess.DEVNULL, timeout=1.5, text=True)
+                my_pid = os.getpid()
+                for line in out.splitlines():
+                    if f":{client_port} " in line and "ESTABLISHED" in line:
+                        parts = line.split()
+                        if parts and parts[-1].isdigit() and int(parts[-1]) != my_pid:
+                            pid = int(parts[-1])
+                            break
+        except Exception:
+            pass
+
+    browser_label = ""
+    low_proc = proc_name.lower()
+    for needle, label in _BROWSER_PROC_MAP:
+        if needle in low_proc:
+            browser_label = label
+            break
+    if not browser_label and user_agent:
+        ua = user_agent.lower()
+        for needle, label in (("edg/", "Edge"), ("whale/", "Whale"), ("vivaldi", "Vivaldi"), ("firefox", "Firefox"), ("chrome/", "Chrome"), ("safari/", "Safari")):
+            if needle in ua:
+                browser_label = label
+                break
+    return {
+        "browser": browser_label or "Unknown",
+        "pid": pid,
+        "process": proc_name,
+        "detected_via": "tcp_pid" if pid and proc_name else ("user_agent" if browser_label else "none"),
+    }
+
+
+_LOGIN_URLS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
+    "adot": ("https://all.adot.ai/", ("all.adot.ai", ".adot.ai", "adot.ai")),
+    "eeum": ("https://eeumcube.daum.net/", ("eeumcube.daum.net", ".daum.net", "daum.net", ".kakao.com")),
+    "talktalk": ("https://ai4all.kakao.com/", ("ai4all.kakao.com", ".kakao.com", "kakao.com")),
+}
 
 
 def _parse_multipart_form(body: bytes, content_type: str) -> Tuple[Dict[str, str], Dict[str, Tuple[str, bytes, str]]]:
@@ -628,7 +734,7 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, HEAD, OPTIONS")
         self.send_header(
             "Access-Control-Allow-Headers",
-            "Authorization, Content-Type, X-Modu-Conversation-Id, HTTP-Referer, X-Title",
+            "Authorization, x-api-key, anthropic-version, Content-Type, X-Modu-Conversation-Id, HTTP-Referer, X-Title",
         )
         self.send_header(
             "Access-Control-Expose-Headers",
@@ -659,7 +765,12 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
         srv: ModuGatewayServer = self.server  # type: ignore[assignment]
         if not srv.api_key:
             return True
-        if not hmac.compare_digest(self.headers.get("Authorization") or "", f"Bearer {srv.api_key}"):
+        auth_hdr = self.headers.get("Authorization") or ""
+        x_key = self.headers.get("x-api-key") or ""
+        if not (
+            hmac.compare_digest(auth_hdr, f"Bearer {srv.api_key}")
+            or hmac.compare_digest(x_key, srv.api_key)
+        ):
             self._err(401, "Invalid API key.", "invalid_request_error")
             return False
         return True
@@ -845,6 +956,28 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             except ModuAPIError as exc:
                 self._err(exc.status or 502, str(exc))
             return
+        if path in ("/v1/auth/browser-detect", "/auth/browser-detect"):
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            from .cdp_auth import detect_chromium_browsers
+
+            cport = int(self.client_address[1]) if len(self.client_address) > 1 else 0
+            detected = _detect_client_browser(cport, self.headers.get("User-Agent") or "")
+            installed = [{"name": name, "path": str(p)} for name, p in detect_chromium_browsers()]
+            bname = str(detected.get("browser") or "")
+            cdp_supported = bool(installed) and bname.lower() not in ("safari", "firefox", "zen")
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    **detected,
+                    "browser_name": bname or "알 수 없는 브라우저",
+                    "cdp_supported": cdp_supported,
+                    "chromium_browsers": installed,
+                },
+            )
+            return
         self._err(404, f"Unknown endpoint: {path}", "invalid_request_error")
 
     def _parse_routing_options(self, body: Dict[str, Any]) -> Tuple[str, str, Optional[List[str]], Optional[List[str]], bool]:
@@ -892,6 +1025,219 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
                     for r in results
                 ],
             },
+        )
+
+    def _handle_anthropic_messages_post(self, srv: ModuGatewayServer, router: ProviderRouter, body: Dict[str, Any]) -> None:
+        """Anthropic Messages API (/v1/messages) compatibility layer for Claude Code & Anthropic SDKs."""
+        raw_msgs = body.get("messages")
+        if not isinstance(raw_msgs, list) or not raw_msgs:
+            self._err(400, "'messages' must be a non-empty list.", "invalid_request_error")
+            return
+        req_model = str(body.get("model") or "mor/auto")
+        # Map claude-* model aliases automatically to mor/auto so Claude Code works out of the box
+        eff_model = "mor/auto" if req_model.lower().startswith("claude-") else req_model
+        oai_msgs: List[Dict[str, Any]] = []
+        sys_val = body.get("system")
+        if isinstance(sys_val, str) and sys_val.strip():
+            oai_msgs.append({"role": "system", "content": sys_val.strip()})
+        elif isinstance(sys_val, list):
+            stxt = "\n".join(str(b.get("text") or "") for b in sys_val if isinstance(b, dict) and b.get("text"))
+            if stxt.strip():
+                oai_msgs.append({"role": "system", "content": stxt.strip()})
+        for m in raw_msgs:
+            if not isinstance(m, dict):
+                continue
+            role = str(m.get("role") or "user")
+            content = m.get("content")
+            if isinstance(content, str):
+                oai_msgs.append({"role": role, "content": content})
+            elif isinstance(content, list):
+                parts: List[Any] = []
+                for b in content:
+                    if not isinstance(b, dict):
+                        continue
+                    btype = b.get("type")
+                    if btype == "text" and b.get("text"):
+                        parts.append({"type": "text", "text": str(b["text"])})
+                    elif btype == "image" and isinstance(b.get("source"), dict):
+                        src = b["source"]
+                        if src.get("type") == "base64" and src.get("data"):
+                            mt = str(src.get("media_type") or "image/png")
+                            parts.append({"type": "image_url", "image_url": {"url": f"data:{mt};base64,{src['data']}"}})
+                    elif btype == "tool_result":
+                        parts.append({"type": "text", "text": f"[tool_result:{b.get('tool_use_id', '')}] {b.get('content', '')}"})
+                    elif btype == "tool_use":
+                        parts.append({"type": "text", "text": f"[tool_use:{b.get('name', '')}] {json.dumps(b.get('input', {}), ensure_ascii=False)}"})
+                oai_msgs.append({"role": role, "content": parts or ""})
+
+        # Normalize Anthropic tools ({name, description, input_schema})
+        raw_tools = body.get("tools")
+        oai_tools: List[Dict[str, Any]] = []
+        if isinstance(raw_tools, list):
+            for t in raw_tools:
+                if isinstance(t, dict) and t.get("name"):
+                    oai_tools.append({
+                        "type": "function",
+                        "function": {
+                            "name": str(t["name"]),
+                            "description": str(t.get("description") or ""),
+                            "parameters": t.get("input_schema") if isinstance(t.get("input_schema"), dict) else {},
+                        },
+                    })
+        tools = _normalize_tools(oai_tools)
+        tool_names = [t["name"] for t in tools]
+        attachments = _extract_vision_attachments(oai_msgs)
+        prompt = build_prompt(oai_msgs, has_conv=False, tools=tools)
+        if not prompt and attachments:
+            prompt = "이 이미지를 설명해줘."
+        if not prompt:
+            self._err(400, "Empty prompt.", "invalid_request_error")
+            return
+
+        msg_id = f"msg_{uuid.uuid4().hex[:24]}"
+        stream = bool(body.get("stream", False))
+        t0 = time.monotonic()
+
+        if not stream:
+            try:
+                res = router.chat(prompt, model=eff_model, attachments=attachments or None)
+            except ModuAPIError as exc:
+                self._err(exc.status or 502, str(exc))
+                return
+            text = res.text or ""
+            blocks: List[Dict[str, Any]] = []
+            stop_reason = "end_turn"
+            if tool_names:
+                text, parsed_calls = _parse_tool_calls(text, tool_names)
+                if text:
+                    blocks.append({"type": "text", "text": text})
+                if parsed_calls:
+                    stop_reason = "tool_use"
+                    for c in parsed_calls:
+                        fn = c.get("function") or {}
+                        try:
+                            inp = json.loads(fn.get("arguments") or "{}")
+                        except Exception:
+                            inp = {}
+                        blocks.append({"type": "tool_use", "id": f"toolu_{uuid.uuid4().hex[:16]}", "name": fn.get("name", ""), "input": inp})
+            if not blocks:
+                blocks.append({"type": "text", "text": text})
+            srv.record_activity(
+                endpoint="/v1/messages",
+                model=req_model,
+                provider=res.provider,
+                status=200,
+                latency_ms=res.latency_ms or int((time.monotonic() - t0) * 1000),
+                fallback_used=res.fallback_used,
+                prompt_preview=prompt[:120],
+            )
+            self._send_json(
+                200,
+                {
+                    "id": msg_id,
+                    "type": "message",
+                    "role": "assistant",
+                    "model": req_model,
+                    "content": blocks,
+                    "stop_reason": stop_reason,
+                    "stop_sequence": None,
+                    "usage": {"input_tokens": max(1, len(prompt) // 3), "output_tokens": max(1, len(text) // 3)},
+                },
+            )
+            return
+
+        # Streaming Anthropic SSE
+        headers_sent = False
+        disconnected = False
+
+        def ensure_headers() -> bool:
+            nonlocal headers_sent, disconnected
+            if headers_sent:
+                return not disconnected
+            try:
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                headers_sent = True
+                emit_ev("message_start", {"type": "message_start", "message": {"id": msg_id, "type": "message", "role": "assistant", "model": req_model, "content": [], "stop_reason": None, "usage": {"input_tokens": max(1, len(prompt) // 3), "output_tokens": 0}}})
+                emit_ev("content_block_start", {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}})
+                return True
+            except (BrokenPipeError, ConnectionResetError):
+                disconnected = True
+                return False
+
+        def emit_ev(ev: str, payload: Dict[str, Any]) -> None:
+            nonlocal disconnected
+            if disconnected:
+                return
+            raw = f"event: {ev}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
+            try:
+                self.wfile.write(f"{len(raw):x}\r\n".encode("ascii") + raw + b"\r\n")
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                disconnected = True
+
+        acc: List[str] = []
+
+        def on_delta(chunk: str) -> None:
+            acc.append(chunk)
+            if not tool_names and ensure_headers():
+                emit_ev("content_block_delta", {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": chunk}})
+
+        try:
+            res = router.chat(prompt, model=eff_model, on_delta=on_delta, attachments=attachments or None)
+        except ModuAPIError as exc:
+            if not headers_sent:
+                self._err(exc.status or 502, str(exc))
+                return
+            emit_ev("error", {"type": "error", "error": {"type": "api_error", "message": str(exc)}})
+            try:
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
+            except Exception:
+                pass
+            return
+
+        full = "".join(acc) or res.text or ""
+        stop_reason = "end_turn"
+        if ensure_headers():
+            if tool_names:
+                rem_text, parsed_calls = _parse_tool_calls(full, tool_names)
+                if rem_text:
+                    emit_ev("content_block_delta", {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": rem_text}})
+                emit_ev("content_block_stop", {"type": "content_block_stop", "index": 0})
+                if parsed_calls:
+                    stop_reason = "tool_use"
+                    for i, c in enumerate(parsed_calls, start=1):
+                        fn = c.get("function") or {}
+                        tid = f"toolu_{uuid.uuid4().hex[:16]}"
+                        emit_ev("content_block_start", {"type": "content_block_start", "index": i, "content_block": {"type": "tool_use", "id": tid, "name": fn.get("name", ""), "input": {}}})
+                        emit_ev("content_block_delta", {"type": "content_block_delta", "index": i, "delta": {"type": "input_json_delta", "partial_json": fn.get("arguments") or "{}"}})
+                        emit_ev("content_block_stop", {"type": "content_block_stop", "index": i})
+            else:
+                if not acc and full:
+                    emit_ev("content_block_delta", {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": full}})
+                emit_ev("content_block_stop", {"type": "content_block_stop", "index": 0})
+            emit_ev("message_delta", {"type": "message_delta", "delta": {"stop_reason": stop_reason, "stop_sequence": None}, "usage": {"output_tokens": max(1, len(full) // 3)}})
+            emit_ev("message_stop", {"type": "message_stop"})
+            try:
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
+            except Exception:
+                pass
+        srv.record_activity(
+            endpoint="/v1/messages",
+            model=req_model,
+            provider=res.provider,
+            status=200,
+            latency_ms=res.latency_ms or int((time.monotonic() - t0) * 1000),
+            fallback_used=res.fallback_used,
+            stream=True,
+            prompt_preview=prompt[:120],
         )
 
     def _handle_responses_post(self, srv: ModuGatewayServer, router: ProviderRouter, body: Dict[str, Any]) -> None:
@@ -1412,12 +1758,77 @@ class ModuGatewayHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "synced": synced})
             return
 
+        if path in ("/v1/auth/browser-login", "/auth/browser-login"):
+            if not self._is_loopback_client():
+                self._err(403, "Localhost only.", "invalid_request_error")
+                return
+            from .cdp_auth import detect_chromium_browsers, fetch_cdp_cookies, launch_chromium_cdp, open_cdp_tab
+
+            pname = str(body.get("provider") or "adot").strip().lower()
+            if pname == "toktok":
+                pname = "talktalk"
+            if pname not in _LOGIN_URLS:
+                self._err(400, f"Unsupported provider: {pname}", "invalid_request_error")
+                return
+            action = str(body.get("action") or "open").strip().lower()
+            login_url, domains = _LOGIN_URLS[pname]
+            cdp_port = int(body.get("cdp_port") or 9229)
+
+            if action == "open":
+                browsers = detect_chromium_browsers()
+                if not browsers:
+                    self._err(400, "지원되는 Chromium 브라우저(Chrome/Arc/Brave/Edge/Dia 등)를 찾지 못했습니다.", "invalid_request_error")
+                    return
+                pref = str(body.get("browser") or "").strip().lower()
+                chosen_name, chosen_path = browsers[0]
+                if pref:
+                    for bn, bp in browsers:
+                        if pref in bn.lower():
+                            chosen_name, chosen_path = bn, bp
+                            break
+                try:
+                    launch_chromium_cdp(chosen_path, port=cdp_port)
+                    open_cdp_tab(cdp_port, login_url)
+                except Exception as exc:
+                    self._err(502, f"브라우저 실행 실패: {exc}")
+                    return
+                self._send_json(200, {"ok": True, "action": "open", "provider": pname, "browser": chosen_name, "cdp_port": cdp_port, "login_url": login_url})
+                return
+
+            if action == "import":
+                try:
+                    cookie_hdr = fetch_cdp_cookies(cdp_port, domains)
+                except Exception as exc:
+                    self._err(502, f"브라우저 쿠키 가져오기 실패: {exc}")
+                    return
+                if not cookie_hdr:
+                    self._err(400, "로그인 쿠키가 아직 감지되지 않았습니다. 열린 브라우저 창에서 로그인을 완료한 뒤 다시 눌러주세요.", "invalid_request_error")
+                    return
+                try:
+                    prov = router.get(pname)
+                    prov.set_cookie_header(cookie_hdr)
+                    if hasattr(router, "clear_cooldown"):
+                        router.clear_cooldown(pname)
+                    count = len([p for p in cookie_hdr.split(";") if "=" in p])
+                except Exception as exc:
+                    self._err(502, f"쿠키 저장 실패: {exc}")
+                    return
+                self._send_json(200, {"ok": True, "action": "import", "provider": pname, "cookies_imported": count})
+                return
+
+            self._err(400, "action must be 'open' or 'import'.", "invalid_request_error")
+            return
+
         if path in ("/v1/compare", "/compare"):
             self._handle_compare_post(router, body)
             return
 
         if path in ("/v1/responses", "/responses"):
             self._handle_responses_post(srv, router, body)
+            return
+
+        if path in ("/v1/messages", "/messages"):
+            self._handle_anthropic_messages_post(srv, router, body)
             return
 
         if path not in ("/v1/chat/completions", "/chat/completions"):

@@ -170,6 +170,12 @@ _PAGE = r"""<!doctype html>
     .compose { display: flex; align-items: flex-end; gap: 10px; }
     .compose .field { flex: 1; min-width: 0; min-height: 46px; max-height: 200px; resize: none; field-sizing: content; padding: 10px 12px; }
     .compose .btn { min-height: 46px; }
+    .attach-bar { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 10px; }
+    .attach-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--tint); font-size: var(--fs-s); }
+    .attach-chip button { border: 0; background: none; color: var(--text-2); cursor: pointer; padding: 0 2px; font-size: 14px; line-height: 1; }
+    .attach-chip button:hover { color: var(--bad); }
+    .stt-box { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--side); white-space: pre-wrap; line-height: 1.65; }
+    .browser-box { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--side); margin-bottom: 18px; }
 
     /* Rendered answers */
     .answer > :first-child { margin-top: 0; }
@@ -295,8 +301,11 @@ _PAGE = r"""<!doctype html>
           </div>
         </div>
         <div class="log" id="chat-log" role="log" tabindex="0" aria-label="대화 내용"></div>
+        <div class="attach-bar" id="chat-attach-bar" hidden></div>
         <form class="compose" id="chat-form">
-          <textarea class="field" id="chat-input" rows="1" placeholder="무엇이든 물어보세요" aria-label="메시지"></textarea>
+          <input type="file" id="chat-file" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx,.hwp,.hwpx" hidden />
+          <button class="btn" id="chat-file-btn" type="button" title="이미지·PDF·HWP·DOCX 첨부" aria-label="파일 첨부">📎</button>
+          <textarea class="field" id="chat-input" rows="1" placeholder="무엇이든 물어보세요 (이미지·PDF·HWP 첨부 가능)" aria-label="메시지"></textarea>
           <button class="btn primary" id="chat-send">보내기</button>
         </form>
       </section>
@@ -337,6 +346,22 @@ _PAGE = r"""<!doctype html>
           <p class="msg sub" id="tts-msg" role="status"></p>
           <audio id="tts-audio" controls hidden></audio>
           <p style="margin-top:12px"><a id="tts-dl" download="modoorouter.mp3" hidden>MP3 내려받기</a></p>
+
+          <div class="section">
+            <h2>음성 → 텍스트 전사 (무료 한국어 STT)</h2>
+            <p class="sub" style="margin:4px 0 14px">로그인한 SKT 에이닷올 노트로 오디오 파일(MP3·M4A·WAV·OGG)을 화자 분리와 함께 전사합니다. (<code>POST /v1/audio/transcriptions</code>)</p>
+            <form id="stt-form">
+              <div class="actions spread">
+                <input type="file" id="stt-file" class="field" accept="audio/*,.mp3,.m4a,.wav,.ogg" style="max-width:420px" />
+                <button class="btn primary" id="stt-send">전사하기</button>
+              </div>
+            </form>
+            <p class="msg sub" id="stt-msg" role="status"></p>
+            <div id="stt-wrap" hidden>
+              <div class="stt-box" id="stt-out"></div>
+              <p style="margin-top:10px"><button class="btn" id="stt-copy" type="button">전사 텍스트 복사</button></p>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -381,19 +406,31 @@ _PAGE = r"""<!doctype html>
         </div>
         <div class="section narrow">
           <h2>AI 계정 연결</h2>
-          <p class="sub" style="margin:4px 0 14px">톡톡박사는 로그인이 필요합니다. 에이닷올과 이음큐브는 로그인 없이도 쓸 수 있습니다.</p>
+          <p class="sub" style="margin:4px 0 14px">톡톡박사는 로그인이 필요합니다. 에이닷올과 이음큐브는 로그인 없이도 쓸 수 있으며, 로그인하면 이미지 생성·파일 분석·STT·무제한 대화가 열립니다.</p>
           <form id="auth-form">
             <label class="label" for="auth-prov">서비스</label>
             <select class="field" id="auth-prov" style="max-width:240px">
-              <option value="talktalk">카카오 톡톡박사</option>
               <option value="adot">SKT 에이닷올</option>
               <option value="eeum">다음 이음큐브</option>
+              <option value="talktalk">카카오 톡톡박사</option>
             </select>
-            <label class="label" for="auth-raw" style="margin-top:14px">쿠키 또는 cURL</label>
+            <div class="browser-box" style="margin-top:14px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+                <div>
+                  <strong>브라우저로 원클릭 로그인</strong>
+                  <p class="small sub" id="browser-detected" style="margin:2px 0 0">현재 브라우저 감지 중...</p>
+                </div>
+                <div class="actions">
+                  <button class="btn primary" id="auth-browser-open" type="button">브라우저에서 로그인 열기</button>
+                  <button class="btn" id="auth-browser-import" type="button">로그인 완료 · 쿠키 가져오기</button>
+                </div>
+              </div>
+            </div>
+            <label class="label" for="auth-raw" style="margin-top:14px">직접 붙여넣기 (쿠키 또는 cURL)</label>
             <textarea class="field" id="auth-raw" rows="3" spellcheck="false" autocomplete="off" aria-describedby="auth-help"></textarea>
-            <p class="small sub" id="auth-help" style="margin-top:6px">로그인한 브라우저의 개발자 도구 네트워크 탭에서 요청을 "cURL로 복사"해 붙여넣으세요. 이 라우터에만 저장됩니다.</p>
+            <p class="small sub" id="auth-help" style="margin-top:6px">위 원클릭 로그인이 어렵다면 개발자 도구 네트워크 탭에서 요청을 "cURL로 복사"해 붙여넣으세요. 이 라우터에만 저장됩니다.</p>
             <div class="actions" style="margin-top:14px">
-              <button class="btn primary">계정 연결</button>
+              <button class="btn">cURL로 계정 연결</button>
               <button class="btn" id="auth-sync" type="button">기존 CLI 로그인 가져오기</button>
             </div>
           </form>
@@ -754,6 +791,7 @@ _PAGE = r"""<!doctype html>
       });
       if (view === 'detail') renderDetail(arg);
       if (view === 'activity') refreshActivity();
+      if (view === 'connect') refreshBrowserDetect();
       if (view === 'chat' && [...$('chat-model').options].some(o => o.value === arg)) $('chat-model').value = arg;
       if (view === 'chat' && matchMedia('(hover: hover)').matches) $('chat-input').focus();
       scrollTo(0, 0);
@@ -895,11 +933,39 @@ _PAGE = r"""<!doctype html>
     /* Chat */
     let history = [];
     let chatAbort = null;
+    let pendingAttach = null; // { name, mime, isImage, dataUrl, base64 }
     const log = $('chat-log');
+
+    function renderAttachBar() {
+      const bar = $('chat-attach-bar');
+      if (!pendingAttach) { bar.hidden = true; bar.innerHTML = ''; return; }
+      bar.hidden = false;
+      bar.innerHTML = `<span class="attach-chip">📎 ${esc(pendingAttach.name)} <button type="button" id="chat-attach-rm" aria-label="첨부 취소">×</button></span>`;
+      $('chat-attach-rm').addEventListener('click', () => { pendingAttach = null; $('chat-file').value = ''; renderAttachBar(); });
+    }
+    $('chat-file-btn').addEventListener('click', () => $('chat-file').click());
+    $('chat-file').addEventListener('change', () => {
+      const file = $('chat-file').files && $('chat-file').files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        const comma = dataUrl.indexOf(',');
+        const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
+        const mime = file.type || 'application/octet-stream';
+        const isImage = mime.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(file.name);
+        pendingAttach = { name: file.name, mime, isImage, dataUrl, base64 };
+        renderAttachBar();
+      };
+      reader.readAsDataURL(file);
+    });
 
     function resetChat() {
       if (chatAbort) chatAbort.abort();
       history = [];
+      pendingAttach = null;
+      $('chat-file').value = '';
+      renderAttachBar();
       log.innerHTML = '<div class="empty"><p class="sub">질문을 입력하거나 예시로 시작하세요.</p><div class="examples"></div></div>';
       exampleButtons(log.querySelector('.examples'), t => { $('chat-input').value = t; sendChat(); });
     }
@@ -907,14 +973,25 @@ _PAGE = r"""<!doctype html>
       if (chatAbort) { chatAbort.abort(); return; }
       const inp = $('chat-input');
       const text = inp.value.trim();
-      if (!text) return;
+      const att = pendingAttach;
+      if (!text && !att) return;
       inp.value = '';
+      pendingAttach = null;
+      $('chat-file').value = '';
+      renderAttachBar();
       const turns = history;  // a new chat started mid-answer replaces `history`, not this array
-      turns.push({ role: 'user', content: text });
+      if (att) {
+        const parts = [{ type: 'text', text: text || '이 파일 내용을 요약해줘.' }];
+        if (att.isImage) parts.push({ type: 'image_url', image_url: { url: att.dataUrl } });
+        else parts.push({ type: 'file', file: { filename: att.name, mime_type: att.mime, data_base64: att.base64 } });
+        turns.push({ role: 'user', content: parts });
+      } else {
+        turns.push({ role: 'user', content: text });
+      }
       log.querySelector('.empty')?.remove();
       const ask = document.createElement('div');
       ask.className = 'ask';
-      ask.textContent = text;
+      ask.textContent = (att ? `📎 ${att.name}\n` : '') + (text || '이 파일 내용을 요약해줘.');
       const reply = document.createElement('div');
       reply.className = 'reply';
       reply.innerHTML = '<div class="answer"></div>';
@@ -1002,6 +1079,41 @@ _PAGE = r"""<!doctype html>
       $('tts-send').disabled = false;
     });
 
+    /* Free Korean STT (SKT Adot Note) */
+    $('stt-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const file = $('stt-file').files && $('stt-file').files[0];
+      const say = (t, cls) => { $('stt-msg').textContent = t; $('stt-msg').className = 'msg ' + cls; };
+      if (!file) { say('전사할 오디오 파일을 선택하세요.', 'bad'); return; }
+      $('stt-send').disabled = true;
+      $('stt-wrap').hidden = true;
+      say('에이닷올 노트에서 음성을 전사하는 중입니다...', 'sub');
+      try {
+        const fd = new FormData();
+        fd.append('file', file, file.name);
+        fd.append('model', 'whisper-1');
+        fd.append('response_format', 'verbose_json');
+        const h = {};
+        const k = $('api-key').value.trim();
+        if (k) h.Authorization = 'Bearer ' + k;
+        const r = await fetch('/v1/audio/transcriptions', { method: 'POST', headers: h, body: fd });
+        if (!r.ok) throw new Error(await httpError(r));
+        const d = await r.json();
+        const text = (d.text || '').trim();
+        if (!text) throw new Error('전사 결과가 비어 있습니다.');
+        $('stt-out').textContent = text;
+        $('stt-wrap').hidden = false;
+        say('음성 전사를 완료했습니다.', 'ok');
+      } catch (err) { say(failText(err), 'bad'); }
+      $('stt-send').disabled = false;
+    });
+    $('stt-copy').addEventListener('click', () => {
+      const txt = $('stt-out').textContent || '';
+      if (txt) navigator.clipboard?.writeText(txt).catch(() => {});
+      $('stt-copy').textContent = '복사됨 ✓';
+      setTimeout(() => { $('stt-copy').textContent = '전사 텍스트 복사'; }, 1500);
+    });
+
     /* Image Generation (SKT Adot All) */
     $('img-form').addEventListener('submit', async e => {
       e.preventDefault();
@@ -1059,7 +1171,42 @@ _PAGE = r"""<!doctype html>
     $('auth-sync').addEventListener('click', () => authCall('/v1/auth/sync', {}, d =>
       d.synced.length ? d.synced.map(p => PROVIDERS[p].name).join(', ') + ' 로그인을 가져왔습니다.' : '가져올 로그인이 없습니다.'));
 
+    let detectedBrowser = null;
+    async function refreshBrowserDetect() {
+      const el = $('browser-detected');
+      if (!el) return;
+      try {
+        const r = await fetch('/v1/auth/browser-detect', { headers: hdrs() });
+        if (!r.ok) return;
+        const d = await r.json();
+        detectedBrowser = d.browser || null;
+        const label = d.browser_name || d.browser || '알 수 없는 브라우저';
+        const via = d.detected_via === 'tcp_pid' ? 'TCP PID 자동 감지' : 'User-Agent 감지';
+        if (d.cdp_supported) {
+          el.textContent = `${label} (${via}) · 로그인 창을 열고 쿠키를 바로 가져올 수 있습니다.`;
+        } else {
+          el.textContent = `${label} (${via}) · 로그인 창을 열어드립니다. 쿠키는 크롬/엣지/아크/브레이브에서 자동 가져오기가 지원됩니다.`;
+        }
+      } catch (_) {}
+    }
+    $('auth-browser-open').addEventListener('click', () => {
+      const provider = $('auth-prov').value;
+      authCall('/v1/auth/browser-login', { provider, browser: detectedBrowser, action: 'open' }, d =>
+        d.message || (PROVIDERS[provider].name + ' 로그인 페이지를 열었습니다.'));
+    });
+    $('auth-browser-import').addEventListener('click', () => {
+      const provider = $('auth-prov').value;
+      authCall('/v1/auth/browser-login', { provider, browser: detectedBrowser, action: 'import' }, d =>
+        d.message || (PROVIDERS[provider].name + ' 쿠키를 가져왔습니다.'));
+    });
+
     mountSnippets($('connect-code'), [
+      ['Claude Code', `# Anthropic Messages API 네이티브 호환 (무료 국내 AI로 Claude Code 실행)
+ANTHROPIC_BASE_URL=${origin} ANTHROPIC_API_KEY=mor claude
+
+# 또는 영구 설정 (~/.zshrc)
+export ANTHROPIC_BASE_URL="${origin}"
+export ANTHROPIC_API_KEY="mor"`],
       ['Python', `from openai import OpenAI
 
 client = OpenAI(base_url="${origin}/v1", api_key="mor")

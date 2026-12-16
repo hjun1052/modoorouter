@@ -294,7 +294,39 @@ def _pick_mode(current: str) -> str:
     return current
 
 
-def _run_repl(router: ProviderRouter, provider: str = "auto", mode: str = "auto", model: Optional[str] = None) -> int:
+def _resolve_continue_conv(router: ProviderRouter, provider: str) -> Tuple[str, Optional[str]]:
+    """Find the most recent saved conversation_id for `-c/--continue`."""
+    candidates = [provider] if provider != "auto" else ["adot", "eeum", "talktalk"]
+    best_prov = provider
+    best_cid: Optional[str] = None
+    best_mtime = -1.0
+    for pname in candidates:
+        try:
+            prov = router.get(pname)
+            sp = getattr(prov, "state_path", None)
+            if sp is None or not sp.is_file():
+                continue
+            data = json.loads(sp.read_text(encoding="utf-8", errors="replace"))
+            cid = str(data.get("last_conversation_id") or "").strip()
+            if not cid:
+                continue
+            mtime = sp.stat().st_mtime
+            if mtime > best_mtime:
+                best_mtime = mtime
+                best_prov = pname
+                best_cid = cid
+        except Exception:
+            continue
+    return best_prov, best_cid
+
+
+def _run_repl(
+    router: ProviderRouter,
+    provider: str = "auto",
+    mode: str = "auto",
+    model: Optional[str] = None,
+    initial_conv_id: Optional[str] = None,
+) -> int:
     use_color = not os.environ.get("NO_COLOR") and hasattr(sys.stdout, "isatty") and sys.stdout.isatty()
     print()
     for ln in _render_banner(use_color=use_color):
@@ -306,6 +338,9 @@ def _run_repl(router: ProviderRouter, provider: str = "auto", mode: str = "auto"
     cur_model = model
     cur_sys = ""
     conv_ids: dict = {}
+    if initial_conv_id and cur_prov != "auto":
+        conv_ids[cur_prov] = initial_conv_id
+        print(_c(f"이전 대화 이어서 진행: {cur_prov} ({initial_conv_id[:16]}...)", "36", sys.stdout))
 
     while True:
         label = cur_model or (f"{cur_prov}:{cur_mode}" if cur_prov == "eeum" and cur_mode != "auto" else cur_prov)
@@ -1418,6 +1453,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.add_argument("-f", "--file", dest="files", action="append", default=[], help="프롬프트에 첨부할 로컬 파일 (반복 가능)")
         parser.add_argument("-s", "--system", default=None, help="시스템 프롬프트")
         parser.add_argument("--fallback", default=None, help="커스텀 폴백 순서 (예: eeum,adot,talktalk)")
+        parser.add_argument("-c", "--continue", dest="continue_last", action="store_true", help="직전 대화를 이어서 진행")
         parser.add_argument("--conv", dest="conv_id", help="특정 대화/스레드 ID")
         parser.add_argument("--no-progress", action="store_true")
         parser.add_argument("--json", dest="as_json", action="store_true")
@@ -1428,9 +1464,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         prompt_arg = " ".join(ns.prompt).strip()
         raw_prompt = f"{prompt_arg}\n\n{stdin_txt}".strip() if (prompt_arg and stdin_txt) else (prompt_arg or stdin_txt)
 
+        if ns.continue_last and not ns.conv_id:
+            res_prov, res_cid = _resolve_continue_conv(router, ns.provider)
+            if res_cid:
+                ns.conv_id = res_cid
+                if ns.provider == "auto" and not ns.model:
+                    ns.provider = res_prov
+
         if not raw_prompt and not ns.files:
             eff_model = ns.model or (router.user_config.get("default_model") if ns.provider == "auto" else None)
-            return _run_repl(router, provider=ns.provider, mode=ns.mode, model=eff_model)
+            return _run_repl(router, provider=ns.provider, mode=ns.mode, model=eff_model, initial_conv_id=ns.conv_id)
 
         text_files, binary_atts = _split_attachments(ns.files)
         full_prompt = _attach_files(raw_prompt, text_files, system_prompt=ns.system)
