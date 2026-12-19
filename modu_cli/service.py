@@ -1,4 +1,4 @@
-"""Cross-platform background daemon management for `modu serve` (launchd / systemd / schtasks)."""
+"""Cross-platform background daemon management for `mor serve` (launchd / systemd / schtasks)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from .providers import get_config_dir
+from .providers import get_config_dir, save_user_config
 
 SERVICE_LABEL = "com.modu-ai-cli.serve"
 SYSTEMD_UNIT = "modu-ai-serve.service"
@@ -29,20 +29,20 @@ def _systemd_unit() -> Path:
     return Path.home() / ".config" / "systemd" / "user" / SYSTEMD_UNIT
 
 
-def _build_cmd(modu_bin: Path, host: str, port: int, api_key: Optional[str]) -> list:
-    cmd = (
+def _build_cmd(modu_bin: Path, host: str, port: int) -> list:
+    # No API key here: the unit file is world-readable and argv shows up in `ps`. `serve` reads it from config.json (0600).
+    return (
         [sys.executable, str(modu_bin), "serve", "--host", host, "--port", str(port)]
         if modu_bin.is_file()
         else [sys.executable, "-m", "modu_cli", "serve", "--host", host, "--port", str(port)]
     )
-    if api_key:
-        cmd.extend(["--api-key", api_key])
-    return cmd
 
 
 def install_service(modu_bin: Path, host: str = "127.0.0.1", port: int = 8790, api_key: Optional[str] = None) -> Path:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    cmd = _build_cmd(modu_bin, host, port, api_key)
+    if api_key:
+        save_user_config({"api_key": api_key})
+    cmd = _build_cmd(modu_bin, host, port)
     if sys.platform == "darwin":
         p = _launchd_plist()
         p.parent.mkdir(parents=True, exist_ok=True)

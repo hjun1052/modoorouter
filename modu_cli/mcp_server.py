@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
-from .providers import MODEL_CATALOG, ModuAPIError, ProviderRouter
+from .providers import MODEL_CATALOG, ModuAPIError, ProviderRouter, atomic_write_text
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 AUDIO_EXTS = frozenset({".aac", ".flac", ".m4a", ".mp3", ".mp4", ".mpeg", ".mpga", ".oga", ".ogg", ".opus", ".wav", ".webm"})
@@ -357,6 +357,13 @@ def _client_paths() -> Dict[str, Tuple[str, Path]]:
     }
 
 
+def _write_client_config(path: Path, data: Dict[str, Any]) -> None:
+    """Replace another app's config in one step: a crash mid-write must not leave it truncated."""
+    real = Path(os.path.realpath(path))  # keep a symlinked config (dotfiles) a symlink
+    mode = real.stat().st_mode & 0o777 if real.exists() else 0o600
+    atomic_write_text(real, json.dumps(data, ensure_ascii=False, indent=2) + "\n", mode=mode)
+
+
 def _resolve_cmd() -> Tuple[str, List[str]]:
     found = shutil.which("mor") or shutil.which("modu")
     return (found, ["mcp"]) if found else (sys.executable, ["-m", "modu_cli", "mcp"])
@@ -381,8 +388,7 @@ def install_mcp_clients(targets: Optional[List[str]] = None) -> List[Tuple[str, 
                 servers = {}
                 data["mcpServers"] = servers
             servers["modu-ai"] = {"command": cmd, "args": args}
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            _write_client_config(path, data)
             out.append((label, "installed", str(path)))
         except Exception as exc:
             out.append((label, "error", str(exc)))
@@ -402,7 +408,7 @@ def uninstall_mcp_clients(targets: Optional[List[str]] = None) -> List[Tuple[str
             data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, dict) and isinstance(data.get("mcpServers"), dict) and "modu-ai" in data["mcpServers"]:
                 del data["mcpServers"]["modu-ai"]
-                path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                _write_client_config(path, data)
                 out.append((label, "removed", str(path)))
         except Exception as exc:
             out.append((label, "error", str(exc)))

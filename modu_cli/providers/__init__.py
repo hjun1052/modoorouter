@@ -937,12 +937,12 @@ class ProviderRouter:
                     res.attempts = attempts + [{"provider": pname, "ok": True, "latency_ms": res.latency_ms}]
                     return res
                 err = ModuAPIError(res.error or f"{pname} 빈 응답", provider=pname)
+                if emitted:
+                    # Do not splice a second provider's text after partial stream output (recorded once, below)
+                    raise err
                 self._record_failure(pname, err)
                 attempts.append({"provider": pname, "ok": False, "error": str(err)})
                 last_err = err
-                if emitted:
-                    # Do not splice a second provider's text after partial stream output
-                    raise err
             except Exception as exc:
                 self._record_failure(pname, exc)
                 attempts.append({"provider": pname, "ok": False, "error": str(exc)})
